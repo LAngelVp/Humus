@@ -1,4 +1,5 @@
 import { isMap, parseDocument } from 'yaml';
+import { z } from 'zod';
 import { catalogPath, diskOf, diskSchema, Id, MarkdownPath, newNote, Note, noteSchema, pathKey, snapshotSchema, validPath, VaultSnapshot } from '../models/vault';
 
 export class IdentityConflict extends Error { constructor(readonly path: string) { super('identity'); } }
@@ -45,3 +46,7 @@ export function fromFiles(files: ReadonlyMap<string,string>, fallback: VaultSnap
   }
   return snapshotSchema.parse({ ...rest, ...(rest.pinnedNoteIds?{pinnedNoteIds:rest.pinnedNoteIds.filter(id=>ids.has(id))}:{}), notes:notes.sort((left,right) => left.path.localeCompare(right.path)) });
 }
+const shotsSchema=z.array(z.strictObject({id:z.uuid(),text:z.string().trim().min(1).max(400),done:z.boolean()})).max(500).refine(rows=>new Set(rows.map(row=>row.id)).size===rows.length);
+export type Shot=z.infer<typeof shotsSchema>[number];
+export function readShots(note:Note):Shot[]|null{try{if(!note.frontmatterSource?.includes('cv-b-roll'))return [];const doc=yaml(note.frontmatterSource);if(!doc.has('cv-b-roll'))return [];const result=shotsSchema.safeParse(doc.toJS({maxAliasCount:100})['cv-b-roll']);return result.success?result.data:null;}catch{return null;}}
+export function withShots(note:Note,rows:readonly Shot[]):Note{if(readShots(note)===null)throw Error('El B-Roll usa un formato externo.');const shots=shotsSchema.parse(rows),doc=yaml(note.frontmatterSource??'');if(shots.length)doc.set('cv-b-roll',shots);else doc.delete('cv-b-roll');return {...note,frontmatterSource:doc.toString(),updatedAt:new Date().toISOString()};}

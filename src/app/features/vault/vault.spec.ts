@@ -2,8 +2,10 @@ import { emptyVault, newNote, now, uid } from '../../core/models/vault';
 import { MarkdownParserService } from '../../core/services/markdown-parser.service';
 import { metrics } from '../../core/services/notes.service';
 import { PrompterClock } from './prompter-clock';
+import {requestPrompter} from './floating-prompter';
 
 describe('bóveda y lectura',()=>{
+  it('prefiere Document PiP y solo cae a popup o modal si falla la adquisición',async()=>{const child={closed:false,opener:{}} as unknown as Window,open=vi.fn<Window['open']>().mockReturnValue(child),requestWindow=vi.fn().mockResolvedValue(child);expect(await requestPrompter({open,documentPictureInPicture:{requestWindow}})).toBe(child);expect(open).not.toHaveBeenCalled();expect(requestWindow).toHaveBeenCalledWith({width:540,height:420});requestWindow.mockRejectedValue(Error('No disponible'));expect(await requestPrompter({open,documentPictureInPicture:{requestWindow}})).toBe(child);expect(child.opener).toBeNull();open.mockReturnValue(null);expect(await requestPrompter({open})).toBeNull();});
   const parser=new MarkdownParserService();
   it('solo indexa enlaces reales y cuenta palabras visibles',()=>{
     const parsed=parser.parse('[[Luz|La luz]] #Sol `[[ejemplo]]` \\[[literal]]\n\n```md\n[[omitido]]\n```');expect(parsed.wikilinks).toEqual([{target:'Luz',label:'La luz'}]);expect(parsed.tags).toEqual(['sol']);expect(parsed.html).toContain('#wiki=Luz');expect(parser.parse('<b>literal</b>').html).not.toContain('<b>');expect(parser.parse('[Una luz](https://example.org/ref)').wordCount).toBe(2);expect(parser.parse('').spokenSeconds).toBe(0);expect(parser.parse('voz '.repeat(280)).spokenSeconds).toBe(120);

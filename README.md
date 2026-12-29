@@ -54,9 +54,13 @@ El asistente de diagramas ofrece **flujo, secuencia, mapa mental, arquitectura, 
 - **Recursos:** el lápiz abre el recurso en el formulario de edición; puedes cambiar nombre, texto y categoría sin duplicarlo. La papelera pide confirmación y elimina únicamente ese recurso.
 - **Pipeline y Calendario:** abre **Detalle de pieza** → **Eliminar pieza**. La pieza y sus tareas desaparecen de ambas vistas y se reajusta el orden de su columna. La nota y la liga vinculadas permanecen.
 
-## Desarrollo local
+## Producción e instalación
+
+**Suite de creador.** Abre **B-Roll** en el editor para añadir, marcar, editar o quitar tomas. Viajan en la clave `cv-b-roll` del YAML de la nota. **Derivar piezas** crea tres Shorts/Reels y un Hilo de X vinculados al guion; puedes editarlos y asignarles fecha en el tablero sin duplicarlos al volver a derivar. **Teleprompter flotante** usa Document Picture-in-Picture si el navegador lo permite; de lo contrario abre una ventana emergente o el teleprompter modal. **Mapa de constancia** muestra 84 días: selecciona una celda o usa flechas, Inicio y Fin para consultar el detalle. Solo cuentan Pomodoros cuya fecha de finalización se conoce.
 
 En producción HTTPS, Humus Inspiration se puede instalar desde el menú del navegador. En sistemas compatibles con Web Share Target, selecciona **Humus Inspiration** en el menú Compartir de otra aplicación y elige **Guardar en Inspiración** o **Guardar en Inbox**. Recibir un enlace no lo abre ni lo guarda automáticamente. Si el sistema no ofrece destinos PWA, la captura manual de URL sigue disponible. El despliegue Vercel sirve el directorio `dist/crimson-vault/browser`; el service worker está desactivado en desarrollo.
+
+## Desarrollo local
 
 Angular 21 LTS con TypeScript estricto, Tailwind CSS 4, Lenis y Angular CDK. Usar Node 24.22.1 (también indicado en `.nvmrc`) y npm 12.2.3. Desde la raíz:
 

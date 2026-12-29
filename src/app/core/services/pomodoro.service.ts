@@ -16,9 +16,11 @@ export function settleTimer(timer: Timer, time: number): Timer {
   if (timer.clock.status !== 'running' || remaining(timer, time) > 0) return timer;
   const period = timer.period === 'focus' ? 'break' : 'focus';
   return {
+    ...timer,
     period,
     intervalId: uid<'interval'>(),
     clock: { status: 'paused', remainingSeconds: lengthOf(period) },
+    ...(timer.period==='focus'?{completedFocusAt:{...timer.completedFocusAt,[timer.intervalId]:timer.completedFocusAt?.[timer.intervalId]??timer.clock.endsAt}}:{}),
     completedFocusIds:
       timer.period === 'focus'
         ? [...new Set([...timer.completedFocusIds, timer.intervalId])]

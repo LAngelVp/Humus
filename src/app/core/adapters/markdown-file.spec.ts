@@ -1,7 +1,8 @@
-import { diskOf, emptyVault, newNote, snapshotSchema } from '../models/vault';
-import { fromFiles, readNote, writeNote } from './markdown-file';
+import { diskOf, emptyVault, newNote, snapshotSchema,uid } from '../models/vault';
+import { fromFiles, readNote, writeNote,readShots,withShots } from './markdown-file';
 
 describe('formato de bóveda v1', () => {
+  it('mantiene tomas en el YAML, conserva el cuerpo y rechaza modificar estructuras ajenas',()=>{const note=readNote('Ideas/A.md','---\nexterno: azul # conservar\n---\nGuion\r\n'),shot={id:uid<'shot'>(),text:'Plano general',done:true};expect(readShots(note)).toEqual([]);const raw=writeNote(withShots(note,[shot])),loaded=readNote(note.path,raw);expect(raw).toContain('externo: azul # conservar');expect(loaded.markdown).toBe(note.markdown);expect(loaded.id).toBe(note.id);expect(readShots(loaded)).toEqual([shot]);expect(writeNote(withShots(loaded,[]))).not.toContain('cv-b-roll');const foreign=readNote(note.path,'---\ncv-b-roll: externo\n---\nTexto');expect(readShots(foreign)).toBeNull();expect(()=>withShots(foreign,[shot])).toThrow();});
   it('conserva YAML desconocido, comentarios, cuerpo y el ID del índice', () => {
     const source = '---\r\ncolor: azul # extensión\r\ntags: [luz]\r\n---\r\n## [[Foco]]\r\n';
     const note = readNote('Inbox/Luz.md',source), modified = writeNote({...note,markdown:'Nuevo texto'});

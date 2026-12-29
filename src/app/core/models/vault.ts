@@ -33,11 +33,11 @@ const link = z.strictObject({ ...entity<'link'>(), url: text.refine(isWebUrl), p
 const resource = z.strictObject({ ...entity<'resource'>(), category: z.enum(['hook','cta','thumbnail','hashtag']), title: text, content: text });
 export const stages = ['idea','script','recording','published'] as const;
 const check = z.strictObject({ id: id<'check'>(), text, done: z.boolean() });
-const piece = z.strictObject({ ...entity<'piece'>(), title: text, description: z.string(), stage: z.enum(stages), position: z.int().nonnegative(), scheduledFor: z.iso.date().nullable(), noteId: id<'note'>().nullable(), inspirationId: id<'link'>().nullable(), checklist: list(check) });
+const piece = z.strictObject({ ...entity<'piece'>(), title: text, description: z.string(), stage: z.enum(stages), position: z.int().nonnegative(), scheduledFor: z.iso.date().nullable(), noteId: id<'note'>().nullable(), inspirationId: id<'link'>().nullable(), checklist: list(check), publishedAt:instant.optional(),derivedKind:z.enum(['short-1','short-2','short-3','thread']).optional() });
 const collection = z.strictObject({ ...entity<'collection'>(), name: text });
 const config = z.strictObject({ theme: z.enum(['crimson','violet']), motion: z.enum(['off','reduced','full']), glassOpacity: z.number().min(.02).max(.12), sections: list(z.strictObject({ id: z.enum(['hero','vault','inspiration','resources','pipeline']), enabled: z.boolean() })).refine(items => items.length === 5 && new Set(items.map(item => item.id)).size === 5), hero: z.strictObject({ title: text, subtitle: z.string(), weeklyFocus: z.string(), animatedBackground: z.boolean() }), editorView: z.enum(['editor','split','preview']), inspirationView: z.enum(['bento','carousel']), calendarView: z.enum(['month','week']) });
 const explorerConfig = config.extend({explorerView:z.enum(['bento','list']).optional(),explorerSort:z.enum(['modified','title','spoken']).optional()});
-const timer = z.strictObject({ intervalId: id<'interval'>(), period: z.enum(['focus','break']), clock: z.union([z.strictObject({ status: z.enum(['idle','paused']), remainingSeconds: z.int().nonnegative() }), z.strictObject({ status: z.literal('running'), endsAt: instant })]), completedFocusIds: list(id<'interval'>()).refine(values => new Set(values).size === values.length) });
+const timer = z.strictObject({ intervalId: id<'interval'>(), period: z.enum(['focus','break']), clock: z.union([z.strictObject({ status: z.enum(['idle','paused']), remainingSeconds: z.int().nonnegative() }), z.strictObject({ status: z.literal('running'), endsAt: instant })]), completedFocusIds: list(id<'interval'>()).refine(values => new Set(values).size === values.length), completedFocusAt:z.record(z.uuid(),instant).optional() }).refine(timer=>Object.keys(timer.completedFocusAt??{}).every(key=>timer.completedFocusIds.some(id=>id===key)));
 const catalog = { schemaVersion: z.literal(1), vaultId: id<'vault'>(), config:explorerConfig, collections: list(collection), links: list(link), hooks: list(resource), pipeline: list(piece), pomodoro: timer,
   folderMeta:folderMap.optional(),pinnedNoteIds:list(id<'note'>()).optional() };
 export const diskSchema = z.strictObject({ ...catalog, noteIndex: list(z.strictObject({ id: id<'note'>(), path: markdownPath })) });
@@ -91,6 +91,7 @@ export function newPiece(
     title,
     description: '',
     stage,
+    ...(stage==='published'?{publishedAt:time}:{}),
     position,
     scheduledFor: null,
     noteId,

@@ -43,9 +43,11 @@
       <button class="secondary" (click)="reader().open('zen', $event)">Zen</button
       ><button class="secondary" (click)="reader().open('prompter', $event)">Teleprompter</button
       ><a class="secondary" routerLink="/grafo">Grafo</a>
+      <button type="button" class="secondary" (click)="reader().float($event)"><cv-icon name="session" [size]="16"/>Teleprompter flotante</button>
       @if(mode()!=='preview'){<button type="button" class="icon-btn" title="Insertar imagen" aria-label="Insertar imagen" (click)="imageFile.click()"><cv-icon name="inspiration"/></button><input hidden #imageFile type="file" accept="image/png,image/jpeg,image/webp" (change)="insertImage(imageFile.files?.[0]);imageFile.value=''"/>}
       @if(sync.state().backend==='github'){<button type="button" class="secondary" (click)="openHistory()">Historial</button>}
     </div>
+    <cv-creator-panel [note]="current" [prepare]="prepareTools"/>
     @if (mode() !== 'preview') {
       <cv-markdown-tools
         [notes]="sync.snapshot().notes"

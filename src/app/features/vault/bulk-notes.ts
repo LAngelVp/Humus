@@ -88,7 +88,7 @@ export function applyBatch(
       const location = locations.get(piece.id)!;
       return location.stage === piece.stage && location.position === piece.position
         ? piece
-        : { ...piece, ...location, updatedAt: time };
+        : { ...piece, ...location, updatedAt: time, ...(piece.stage!=='published'&&location.stage==='published'?{publishedAt:time}:{}) };
     }),
   };
 }

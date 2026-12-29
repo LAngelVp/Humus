@@ -15,6 +15,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Id, Note, now } from '../../core/models/vault';
 import {imageHref} from '../../core/models/vault-image';
 import {NoteHistory} from './note-history';
+import {CreatorPanel} from './creator-panel';
 import {
   Backlink,
   duration,
@@ -45,7 +46,7 @@ import { MarkdownTools } from './markdown-tools';
 import { VisualEditor, type VisualEdit } from './visual-editor';
 
 @Component({
-  imports: [PageHead, RouterLink, Reader, MarkdownTools, MarkdownPreview, IconComponent, VisualEditor,NoteHistory],
+  imports: [PageHead, RouterLink, Reader, MarkdownTools, MarkdownPreview, IconComponent, VisualEditor,NoteHistory,CreatorPanel],
   providers: [DiagramRenderer],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './editor.html',
@@ -68,6 +69,7 @@ export class Editor {
   protected readonly choices = signal<readonly Id<'note'>[]>([]);
   protected readonly mode = computed(() => this.sync.snapshot().config.editorView);
   protected readonly visual = signal(false);
+  protected readonly prepareTools=()=>this.flush();
   protected readonly history=signal<{note:Note;revision:number}|null>(null);
   protected async openHistory(){if(!await this.flush())return;const note=this.note();if(note)this.history.set({note,revision:this.sync.state().revision});}
   protected transfer(event:ClipboardEvent|DragEvent){const files='clipboardData' in event?event.clipboardData?.files:event.dataTransfer?.files;if(files?.length){event.preventDefault();void this.insertImage(files[0]);}}

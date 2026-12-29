@@ -39,6 +39,7 @@
             <div><cv-icon name="pipeline"/><dt>En producción</dt><dd>{{notes.metrics().production}}</dd></div>
             <div><cv-icon name="timer"/><dt>Sprints completados</dt><dd>{{notes.metrics().sprints}}</dd></div>
           </dl>
+          <cv-activity-heatmap [vault]="sync.snapshot()"/>
         </section>
       } @else {
         @if (modules()[0] === id) { <div class="directory-head"><div><div class="eyebrow directory-label"><i></i> DIRECTORIO</div><h2>Módulos del espacio <small>{{modules().length.toString().padStart(2,'0')}}</small></h2></div>

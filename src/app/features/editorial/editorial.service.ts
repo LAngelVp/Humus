@@ -11,7 +11,7 @@ export const stepDate=(cursor:string,view:'month'|'week',step:number)=>civil((vi
 export function progress(item:PipelineItem){const total=item.checklist.length,done=item.checklist.filter(task=>task.done).length;return {total,done,percent:total?Math.round(done*100/total):0};}
 export function movePiece(items:readonly PipelineItem[],id:Id<'piece'>,to:Stage,position:number):readonly PipelineItem[]{
   const source=items.find(item=>item.id===id);if(!source)return items;const ordered=(stage:Stage)=>items.filter(item=>item.stage===stage&&item.id!==id).sort((left,right)=>left.position-right.position);
-  const target=ordered(to);target.splice(Math.max(0,Math.min(target.length,position)),0,{...source,stage:to});
+  const target=ordered(to);target.splice(Math.max(0,Math.min(target.length,position)),0,{...source,stage:to,...(source.stage!=='published'&&to==='published'?{publishedAt:now()}:{})});
   const affected=new Map([...target.map((item,index)=>({...item,position:index})),...(source.stage===to?[]:ordered(source.stage).map((item,index)=>({...item,position:index})))].map(item=>[item.id,item]));
   return items.map(item=>{const result=affected.get(item.id);return result&&(result.stage!==item.stage||result.position!==item.position)?{...result,updatedAt:now()}:item;});
 }
