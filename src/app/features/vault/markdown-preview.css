@@ -1,0 +1,78 @@
+.cv-markdown-preview {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.cv-markdown-preview .md-table-scroll {
+  overflow: auto;
+  max-width: 100%;
+  margin: 0.65em 0;
+}
+.cv-markdown-preview table {
+  border-collapse: collapse;
+  min-width: min(100%, 16rem);
+  font-size: 0.94em;
+}
+.cv-markdown-preview :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 0.35em 0.65em;
+  min-width: 3ch;
+  text-align: left;
+}
+.cv-markdown-preview th {
+  background: var(--bg-base);
+  font-weight: 600;
+}
+.cv-markdown-preview td {
+  height: 2em;
+}
+.cv-markdown-preview .md-center {
+  text-align: center;
+}
+.cv-markdown-preview .md-right {
+  text-align: right;
+}
+.cv-markdown-preview blockquote {
+  margin: 0.75em 0;
+  border-inline-start: 3px solid var(--line);
+  padding-inline-start: 12px;
+}
+.cv-markdown-preview .md-callout {
+  padding: 8px 12px;
+  border-color: var(--accent-secondary);
+  background: var(--accent-wash);
+}
+.cv-markdown-preview .md-callout p {
+  margin: 0;
+}
+.cv-markdown-preview .md-callout strong:first-child {
+  display: block;
+}
+.cv-markdown-preview li.md-task {
+  list-style: none;
+}
+.cv-markdown-preview .md-task-mark {
+  font-family: var(--font-mono);
+}
+.cv-markdown-preview .md-diagram {
+  max-width: 100%;
+  margin: 12px 0;
+  overflow: auto;
+}
+.cv-markdown-preview .md-diagram img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: auto;
+}
+.cv-markdown-preview figcaption {
+  color: var(--text-secondary);
+  font: 12px/1.5 var(--font-ui);
+  white-space: pre-wrap;
+}
+.cv-markdown-preview .md-diagram-error {
+  color: var(--text-primary);
+  border-inline-start: 2px solid var(--accent-secondary);
+  padding: 4px 8px;
+}

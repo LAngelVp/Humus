@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-{{CV_NONCE}}'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Renderizador local de diagramas</title>
+  <script nonce="{{CV_NONCE}}" src="{{CV_ENGINE_URL}}"></script>
+</head>
+<body><div id="surface"></div>
+<script nonce="{{CV_NONCE}}">
+  'use strict';
+  function connect(event) {
+    if (self.origin !== 'null' || event.source !== parent || parent === window || event.data?.type !== 'cv-diagram-port' || !event.ports[0]) return;
+    window.removeEventListener('message', connect);
+    const port = event.ports[0], surface = document.getElementById('surface');
+    port.onmessage = async ({ data: { id, source, theme } }) => {
+      if (!Number.isSafeInteger(id) || !['crimson','violet'].includes(theme)) return;
+      try {
+        if (typeof source !== 'string' || source.length > 24000) throw Error('El diagrama supera el límite de 24 000 caracteres.');
+        if (/^\s*---(?:\s|$)/.test(source) || source.includes('%%{')) throw Error('La configuración de Mermaid se controla desde el editor. Retira las directivas de configuración del bloque.');
+        if (!globalThis.mermaid) throw Error('El motor local de Mermaid no está disponible.');
+        mermaid.initialize({
+          startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, logLevel: 'fatal',
+          htmlLabels: false, flowchart: { htmlLabels: false }, maxTextSize: 24000, maxEdges: 300,
+          theme: 'dark', themeVariables: { fontFamily: 'sans-serif', primaryBorderColor: theme === 'violet' ? '#66d5e0' : '#f78b94' },
+        });
+        await mermaid.parse(source);
+        const { svg } = await mermaid.render(`cv-diagram-${id}`, source, surface);
+        const drawing = new DOMParser().parseFromString(svg, 'image/svg+xml');
+        const captions = drawing.querySelectorAll('title,desc');
+        const nodes = captions.length ? captions : drawing.querySelectorAll('text');
+        const description = [...new Set(Array.from(nodes, node => node.textContent.trim()).filter(Boolean))].slice(0, 10).join(' · ').slice(0, 220);
+        port.postMessage({ id, svg, description });
+      } catch (error) {
+        const detail = typeof error?.message === 'string' ? error.message : 'Sintaxis no reconocida.';
+        port.postMessage({ id, error: detail.trim().slice(0, 360) });
+      } finally { surface.replaceChildren(); }
+    };
+  }
+  window.addEventListener('message', connect);
+</script>
+</body>
+</html>

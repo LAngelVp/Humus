@@ -110,11 +110,62 @@ export function relocate(
   if (pathKey(from) === pathKey(to))
     throw Error('Para cambiar solo mayúsculas o normalización utiliza un nombre intermedio.');
   requireFree(vault, folders, to);
+  const translate = (path: string) => (inBranch(path, from) ? to + path.slice(from.length) : path);
+  const paths = new Map(
+    vault.notes.map((note) => [
+      note.id,
+      item.kind === 'note' ? (note.id === item.id ? to : note.path) : translate(note.path),
+    ]),
+  );
+  const meta = Object.fromEntries(
+    Object.entries(folderMetadata(vault)).map(([key, value]) => [
+      item.kind === 'folder' ? translate(key) : key,
+      value,
+    ]),
+  );
+  if (item.kind === 'folder') meta[to] ??= {};
+  const oldParent = parentOf(from);
+  if (oldParent) meta[oldParent] ??= {};
+  return applyPaths(vault, paths, meta, parser);
+}
+
+export function relocateNotes(
+  vault: VaultSnapshot,
+  ids: ReadonlySet<Id<'note'>>,
+  parent: string,
+  parser: MarkdownParserService,
+): VaultSnapshot {
+  const folders = folderPaths(vault);
+  requireParent(folders, parent);
+  const paths = new Map<Id<'note'>, string>(),
+    claimed = new Set<string>(),
+    meta = { ...folderMetadata(vault) };
+  const selected = vault.notes.filter((note) => ids.has(note.id));
+  if (!selected.length || selected.length !== ids.size) throw Error('La selección ya no está disponible.');
+  for (const note of selected) {
+    const target = joinPath(parent, cleanName(leafName(note.path))),
+      key = pathKey(target);
+    if (claimed.has(key)) throw Error('Dos notas seleccionadas tienen el mismo nombre de archivo.');
+    claimed.add(key);
+    if (target === note.path) continue;
+    requireFree(vault, folders, target);
+    paths.set(note.id, target);
+    const oldParent = parentOf(note.path);
+    if (oldParent) meta[oldParent] ??= {};
+  }
+  return paths.size ? applyPaths(vault, paths, meta, parser) : vault;
+}
+
+function applyPaths(
+  vault: VaultSnapshot,
+  paths: ReadonlyMap<Id<'note'>, string>,
+  meta: Readonly<Record<string, FolderMeta>>,
+  parser: MarkdownParserService,
+): VaultSnapshot {
   const time = now(),
     before = new Map(vault.notes.map((note) => [note.id, note]));
-  const translate = (path: string) => (inBranch(path, from) ? to + path.slice(from.length) : path);
   const projected = vault.notes.map((note) => {
-    const path = item.kind === 'note' ? (note.id === item.id ? to : note.path) : translate(note.path);
+    const path = paths.get(note.id) ?? note.path;
     if (!validPath(path) || path.split('/').some((part) => part.length > 255))
       throw Error('La ruta resultante no es válida.');
     return path === note.path ? note : { ...note, path, updatedAt: time };
@@ -155,14 +206,5 @@ export function relocate(
       ? piece
       : { ...piece, title, description, updatedAt: time };
   });
-  const meta = Object.fromEntries(
-    Object.entries(folderMetadata(vault)).map(([key, value]) => [
-      item.kind === 'folder' ? translate(key) : key,
-      value,
-    ]),
-  );
-  if (item.kind === 'folder') meta[to] ??= {};
-  const oldParent = parentOf(from);
-  if (oldParent) meta[oldParent] ??= {};
   return { ...vault, folderMeta: meta, notes, pipeline };
 }

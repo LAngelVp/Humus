@@ -1,6 +1,146 @@
 import { expect,test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
+test.describe('lectura local de una bóveda v1', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('marca v1, filtros intersectados e inspector con backlinks sin escrituras', async ({ page }, info) => {
+    const traffic: string[] = [];
+    await page.route('https://**/*', (route) => {
+      traffic.push(new URL(route.request().url()).hostname);
+      return route.abort();
+    });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Nueva nota', exact: true })).toBeVisible();
+    const initial = await page.evaluate(() => {
+      const key = 'crimson-vault:v1',
+        record = JSON.parse(localStorage.getItem(key)!),
+        vault = record.snapshot,
+        time = '2026-03-04T11:00:00.000Z';
+      const note = (path: string, title: string, markdown: string) => ({
+        id: crypto.randomUUID(),
+        path,
+        title,
+        markdown,
+        frontmatterSource: null,
+        tags: [] as string[],
+        aliases: [] as string[],
+        createdAt: time,
+        updatedAt: time,
+      });
+      const source = note(
+          'Guiones/Serie/Apertura.md',
+          'Apertura',
+          '## Cuaderno\n\n**Rodaje** #serie. [[Ideas/Luz|Ver faro]] [[Foco]] [[Ausente|Buscar ausente]]\n\n![Portada](https://media.invalid/portada.png)',
+        ),
+        dest = note('Ideas/Luz.md', 'Luz del estudio', 'Una referencia de iluminación.');
+      dest.aliases = ['Foco'];
+      const lonely = note(
+        'Inbox/Sola.md',
+        'Nota aislada',
+        '[[Sola]]\n\n```markdown\n[[Ausente]] ![Falsa](x.webm)\n```',
+      );
+      vault.notes = [source, dest, lonely];
+      vault.config.hero.title = 'Crimson Vault';
+      vault.pinnedNoteIds = [source.id];
+      vault.pipeline = [
+        {
+          id: crypto.randomUUID(),
+          createdAt: time,
+          updatedAt: time,
+          title: 'Episodio',
+          description: '',
+          stage: 'script',
+          position: 0,
+          noteId: source.id,
+          inspirationId: null,
+          checklist: [],
+          scheduledFor: null,
+        },
+      ];
+      record.revision++;
+      localStorage.setItem(key, JSON.stringify(record));
+      return { revision: record.revision, source: source.id };
+    });
+    await page.reload();
+    await expect(page).toHaveTitle('Humus Inspiration · Espacio personal');
+    await expect(page.getByRole('heading', { name: 'Humus Inspiration.' })).toBeVisible();
+    await page.getByRole('link', { name: /Abrir bóveda/ }).click();
+    const cards = page.getByRole('list', { name: 'Notas de la carpeta' }),
+      filters = page.getByRole('group', { name: 'Filtros rápidos' });
+    await page.getByRole('button', { name: 'Filtros', exact: true }).click();
+    await filters.getByLabel('Carpeta actual').selectOption('Guiones');
+    await page.getByLabel('Buscar notas').fill('Cuaderno');
+    await page.getByRole('combobox', { name: 'Etiqueta', exact: true }).selectOption('serie');
+    await filters.getByLabel('Solo fijadas').check();
+    await filters.getByLabel('Tipo de medio').selectOption('image');
+    await filters.getByLabel('Etapa editorial').selectOption('script');
+    await filters.getByLabel('Estado de enlaces').selectOption('broken');
+    await expect(cards.getByRole('listitem')).toHaveCount(1);
+    await expect(cards).toContainText('1 enlace roto');
+    await filters.getByLabel('Tipo de medio').selectOption('video');
+    await expect(page.getByRole('heading', { name: 'Sin coincidencias' })).toBeVisible();
+    await filters.getByLabel('Tipo de medio').selectOption('image');
+    await cards.getByRole('checkbox', { name: 'Seleccionar Apertura' }).check();
+    await expect(page.getByText('1 seleccionada', { exact: true })).toBeVisible();
+    const eye = cards.getByRole('button', { name: 'Inspeccionar Apertura' });
+    await eye.scrollIntoViewIfNeeded();
+    const tree = page.getByRole('tree'),
+      before = await tree.locator('[aria-expanded="true"]').count(),
+      bounds = await tree.boundingBox();
+    await eye.press('Enter');
+    if (info.project.name === 'escritorio')
+      await expect
+        .poll(async () => {
+          const box = await tree.boundingBox();
+          return { x: box?.x, width: box?.width };
+        })
+        .toEqual({ x: bounds!.x, width: bounds!.width });
+    const panel = page.getByRole('region', { name: 'Inspector de nota' });
+    await expect(panel.getByRole('heading', { name: 'Apertura', exact: true })).toBeFocused();
+    await expect(panel.locator('article strong')).toHaveText('Rodaje');
+    await expect(panel.locator('time')).toHaveAttribute('datetime', '2026-03-04T11:00:00.000Z');
+    await expect(panel.locator('dl')).toContainText('#serie');
+    await expect(panel.locator('dl')).toContainText('Guion');
+    await expect(panel).toContainText('Ausente · Destino ausente');
+    await panel.getByRole('link', { name: 'Buscar ausente' }).click();
+    await expect(panel.getByRole('status')).toHaveText('Destino ausente: Ausente');
+    await panel.getByRole('link', { name: 'Ver faro' }).click();
+    await expect(panel.getByRole('heading', { name: 'Luz del estudio' })).toBeFocused();
+    const backlink = panel.getByRole('button', { name: /Apertura.*Guiones/ });
+    await expect(backlink).toHaveCount(1);
+    await backlink.click();
+    await expect(panel.getByRole('heading', { name: 'Apertura', exact: true })).toBeFocused();
+    const errors = await new AxeBuilder({ page })
+      .include('cv-note-inspector')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(errors.violations.map((item) => item.id)).toEqual([]);
+    await page.screenshot({ path: info.outputPath('inspector-relaciones.png') });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(eye).toBeFocused();
+    await expect(cards.getByRole('checkbox', { name: 'Seleccionar Apertura' })).toBeChecked();
+    await expect(page.getByLabel('Buscar notas')).toHaveValue('Cuaderno');
+    expect(await tree.locator('[aria-expanded="true"]').count()).toBe(before);
+    await expect(filters.getByLabel('Carpeta actual')).toHaveValue('Guiones');
+    await expect(page).toHaveURL(/\/boveda$/);
+    await filters.getByRole('button', { name: 'Restablecer filtros' }).click();
+    await filters.getByLabel('Carpeta actual').selectOption('');
+    await filters.getByLabel('Estado de enlaces').selectOption('orphan');
+    await expect(cards.getByRole('listitem')).toHaveCount(1);
+    await expect(cards).toContainText('Nota aislada');
+    await expect(cards).toContainText('Huérfana');
+    await expect(cards).not.toContainText('enlace roto');
+    await expect(page.getByRole('group', { name: 'Acciones en lote' })).toHaveCount(0);
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('crimson-vault:v1')!));
+    expect(stored.revision).toBe(initial.revision);
+    expect(stored.snapshot.notes).toHaveLength(3);
+    expect(stored.snapshot.config.hero.title).toBe('Crimson Vault');
+    expect(traffic).toEqual([]);
+  });
+});
+
 test('Hero editable, wikilink único, backlinks y grafo navegable',async({page},info)=>{
   await page.goto('/');await page.getByRole('button',{name:'Editar cabecera'}).click();await page.getByLabel('Título del centro').fill('Estudio Luz');await page.getByLabel('Enfoque semanal').fill('Serie semanal');await page.getByRole('button',{name:'Guardar cabecera'}).click();await page.reload();await expect(page.getByRole('heading',{name:'Estudio Luz.'})).toBeVisible();
   await page.getByRole('button',{name:'Nueva nota',exact:true}).click();await page.getByLabel('Título',{exact:true}).fill('Origen');await page.getByLabel('Markdown de la nota').fill('[[Luz|Abrir luz]] y [[Luz]] #serie');await page.getByRole('button',{name:'Guardar nota'}).click();

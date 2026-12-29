@@ -308,7 +308,7 @@ export class GitHubVaultProvider implements VaultFolder {
     const fullPath = [this.settings.basePath, path].filter(Boolean).join('/');
     if (!this.settings.branch) throw new GitHubFault('github-config');
     const body = {
-      message: `Crimson Vault: ${value === null ? 'delete' : 'save'} ${path}`,
+      message: `Humus Inspiration: ${value === null ? 'delete' : 'save'} ${path}`,
       ...(this.unborn ? {} : { branch: this.settings.branch }),
       ...(expectedVersion ? { sha: expectedVersion } : {}),
       ...(value !== null ? { content: encodeUtf8Base64(value) } : {}),

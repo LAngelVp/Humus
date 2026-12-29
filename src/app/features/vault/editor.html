@@ -1,12 +1,99 @@
-<main class="feature-page"><cv-page-head section="Bóveda de ideas"/>
-@if(note();as current){<div class="feature-title"><div><small class="eyebrow">{{current.path}}</small><h1>Editor de nota</h1></div><a class="secondary" routerLink="/boveda" [queryParams]="{carpeta:folderOf(current.path)}">Explorador</a></div>
-  <div class="workbar"><label>Título<input #nameInput [value]="title()" (input)="change('title',nameInput.value)"></label><label>Etiquetas<input #tagsInput [value]="tags()" (input)="change('tags',tagsInput.value)"></label><button class="primary" (click)="flush()">Guardar nota</button><span role="status">{{dirty()?'Borrador · ':''}}{{sync.label()}}</span></div>
-  <div class="workbar"><div class="segmented" aria-label="Vista del editor">@for(view of views;track view[0]){<button [attr.aria-pressed]="mode()===view[0]" (click)="setView(view[0])">{{view[1]}}</button>}</div><button class="secondary" (click)="reader().open('zen',$event)">Zen</button><button class="secondary" (click)="reader().open('prompter',$event)">Teleprompter</button><a class="secondary" routerLink="/grafo">Grafo</a></div>
-  <div class="editor-grid" [class.split]="mode()==='split'">@if(mode()!=='preview'){<textarea data-native-scroll aria-label="Markdown de la nota" #content [value]="body()" (input)="change('body',content.value)"></textarea>}@if(mode()!=='editor'){<article class="prose preview" aria-label="Vista previa Markdown" (click)="wiki($event)" [innerHTML]="parsed().html"></article>}</div>
-  @if(choices().length){<div class="workbar"><b>Elegir destino</b>@for(id of choices();track id){<button class="secondary" (click)="open(id)">{{name(id)}} · {{pathFor(id)}}</button>}</div>}
-  <p class="muted">{{parsed().wordCount}} palabras · {{time(parsed().spokenSeconds)}} de voz</p>
-  @if(message()){<p role="alert">{{message()}} <button class="secondary" (click)="rebase()">Revisar guardado</button></p>}
-  <details><summary>Plantillas</summary><div class="workbar">@for(template of templates;track template.label){<button class="secondary" (click)="applyTemplate(template.body)">{{template.label}}</button>}</div></details>
-  <h2>Backlinks</h2><ul class="record-list">@for(link of backlinks();track link.origin+link.id){<li><button (click)="follow(link)">{{name(link.id)}}</button><small>{{link.origin==='note'?'Nota':'Pipeline'}}</small></li>}@empty{<li>Sin menciones.</li>}</ul><cv-reader [source]="body()" (changed)="change('body',$event)"/>
-} @else {<h1>Nota no disponible</h1><a class="secondary" routerLink="/">Volver al dashboard</a>}
+<main class="feature-page">
+  <cv-page-head section="Bóveda de ideas" />
+  @if (note(); as current) {
+    <div class="feature-title">
+      <div>
+        <small class="eyebrow">{{ current.path }}</small>
+        <h1>Editor de nota</h1>
+      </div>
+      <a class="secondary" routerLink="/boveda" [queryParams]="{ carpeta: folderOf(current.path) }"
+        >Explorador</a
+      >
+    </div>
+    <div class="workbar">
+      <label>Título<input #nameInput [value]="title()" (input)="change('title', nameInput.value)" /></label
+      ><label>Etiquetas<input #tagsInput [value]="tags()" (input)="change('tags', tagsInput.value)" /></label
+      ><button class="primary" (click)="flush()">Guardar nota</button
+      ><span role="status">{{ dirty() ? 'Borrador · ' : '' }}{{ sync.label() }}</span>
+    </div>
+    <div class="workbar">
+      <div class="segmented" aria-label="Vista del editor">
+        @for (view of views; track view[0]) {
+          <button [attr.aria-pressed]="mode() === view[0]" (click)="setView(view[0])">{{ view[1] }}</button>
+        }
+      </div>
+      <button class="secondary" (click)="reader().open('zen', $event)">Zen</button
+      ><button class="secondary" (click)="reader().open('prompter', $event)">Teleprompter</button
+      ><a class="secondary" routerLink="/grafo">Grafo</a>
+    </div>
+    @if (mode() !== 'preview') {
+      <cv-markdown-tools
+        [notes]="sync.snapshot().notes"
+        [path]="current.path"
+        (requested)="beginBlock($event)"
+        (inserted)="applyBlock($event)"
+        (cancelled)="insertion = undefined"
+      />
+    }
+    <div class="editor-grid" [class.split]="mode() === 'split'">
+      @if (mode() !== 'preview') {
+        <textarea
+          data-native-scroll
+          aria-label="Markdown de la nota"
+          #content
+          [value]="body()"
+          (input)="inputBody(content.value)"
+          (keydown)="shortcut($event)"
+        ></textarea>
+      }
+      @if (mode() !== 'editor') {
+        <article
+          class="preview"
+          aria-label="Vista previa Markdown"
+          (click)="wiki($event)"
+          [cvMarkdownPreview]="parsed().html"
+        ></article>
+      }
+    </div>
+    @if (blockNotice()) {
+      <p role="status" class="muted">{{ blockNotice() }}</p>
+    }
+    @if (choices().length) {
+      <div class="workbar">
+        <b>Elegir destino</b>
+        @for (id of choices(); track id) {
+          <button class="secondary" (click)="open(id)">{{ name(id) }} · {{ pathFor(id) }}</button>
+        }
+      </div>
+    }
+    <p class="muted">{{ parsed().wordCount }} palabras · {{ time(parsed().spokenSeconds) }} de voz</p>
+    @if (message()) {
+      <p role="alert">
+        {{ message() }} <button class="secondary" (click)="rebase()">Revisar guardado</button>
+      </p>
+    }
+    <details>
+      <summary>Plantillas</summary>
+      <div class="workbar">
+        @for (template of templates; track template.label) {
+          <button class="secondary" (click)="applyTemplate(template.body)">{{ template.label }}</button>
+        }
+      </div>
+    </details>
+    <h2>Backlinks</h2>
+    <ul class="record-list">
+      @for (link of backlinks(); track link.origin + link.id) {
+        <li>
+          <button (click)="follow(link)">{{ name(link.id) }}</button
+          ><small>{{ link.origin === 'note' ? 'Nota' : 'Pipeline' }}</small>
+        </li>
+      } @empty {
+        <li>Sin menciones.</li>
+      }
+    </ul>
+    <cv-reader [source]="body()" (changed)="inputBody($event)" />
+  } @else {
+    <h1>Nota no disponible</h1>
+    <a class="secondary" routerLink="/">Volver al dashboard</a>
+  }
 </main>

@@ -1,0 +1,102 @@
+@if (store.inspected(); as row) {
+  <section
+    #panel
+    class="inspector-panel"
+    role="region"
+    aria-label="Inspector de nota"
+    data-native-scroll
+    (keydown.escape)="close($event)"
+  >
+    <header class="inspect-head">
+      <span class="eyebrow"><cv-icon name="reveal" [size]="15" /> VISTA RÁPIDA</span
+      ><button
+        class="icon-btn"
+        type="button"
+        aria-label="Cerrar inspector"
+        title="Cerrar inspector"
+        (click)="close($event)"
+      >
+        <cv-icon name="close" />
+      </button>
+    </header>
+    <h2 tabindex="-1" #heading>{{ row.note.title }}</h2>
+    <p class="inspect-path">{{ row.note.path }}</p>
+    <dl>
+      <dt>Modificación</dt>
+      <dd>
+        <time [attr.datetime]="row.note.updatedAt">{{ row.note.updatedAt | date: 'dd/MM/yyyy, HH:mm' }}</time>
+      </dd>
+      <dt>Etiquetas</dt>
+      <dd>
+        @for (tag of row.tags; track tag) {
+          <span>#{{ tag }} </span>
+        } @empty {
+          Sin etiquetas
+        }
+      </dd>
+      <dt>Etapa</dt>
+      <dd>
+        @for (stage of row.stages; track stage) {
+          <span>{{ stageNames[stage] }} </span>
+        } @empty {
+          Sin etapa
+        }
+      </dd>
+      <dt>Tiempo de voz</dt>
+      <dd>{{ time(row.seconds) }}</dd>
+    </dl>
+    <article
+      aria-label="Markdown de la vista rápida"
+      [cvMarkdownPreview]="store.bodies().get(row.note.id)!.parsed.html"
+      (click)="link($event)"
+    ></article>
+    @if (message()) {
+      <p class="inspect-feedback" role="status">{{ message() }}</p>
+    }
+    <h3>Enlaces salientes</h3>
+    <ul class="inspect-links">
+      @for (edge of details().outgoing; track $index) {
+        <li>
+          @if (edge.resolution.kind === 'found') {
+            <button type="button" (click)="follow(edge.resolution.id)">
+              <cv-icon name="wiki" [size]="14" />{{ edge.ref.label || edge.ref.target }}
+            </button>
+          } @else {
+            <span class="diagnostic">{{ edge.ref.target }} · {{ statuses[edge.resolution.kind] }}</span>
+            @if (edge.resolution.kind === 'ambiguous') {
+              @for (id of edge.resolution.candidates; track id) {
+                <button type="button" (click)="follow(id)">{{ store.rowById().get(id)?.note?.path }}</button>
+              }
+            }
+          }
+        </li>
+      }
+      @for (resource of details().resources; track resource.href) {
+        <li class="inspect-resource">
+          <span>{{ resource.label }}</span>
+          <small>{{ resource.media ? mediaNames[resource.media] : 'Enlace' }} · {{ resource.href }}</small>
+        </li>
+      }
+      @if (!details().outgoing.length && !details().resources.length) {
+        <li class="muted">Sin enlaces salientes.</li>
+      }
+    </ul>
+    <h3>
+      Backlinks <small>{{ details().incoming.length }}</small>
+    </h3>
+    <ul class="inspect-links">
+      @for (note of details().incoming; track note.id) {
+        <li>
+          <button type="button" (click)="follow(note.id)">
+            <cv-icon name="file" [size]="14" />{{ note.title }} <small>{{ note.path }}</small>
+          </button>
+        </li>
+      } @empty {
+        <li class="muted">Ninguna otra nota enlaza aquí.</li>
+      }
+    </ul>
+    <a class="secondary inspect-edit" [routerLink]="['/notas', row.note.id]"
+      ><cv-icon name="rename" [size]="15" />Abrir en el editor</a
+    >
+  </section>
+}

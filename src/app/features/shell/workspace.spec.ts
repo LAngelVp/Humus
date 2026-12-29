@@ -9,7 +9,7 @@ describe('Dashboard de Fase 1', () => {
     const fixture = TestBed.createComponent(Workspace), store = TestBed.inject(ShellConfigStore);
     await fixture.whenStable();
     const root: HTMLElement = fixture.nativeElement;
-    expect(root.querySelector('h1')?.textContent).toContain('Crimson Vault');
+    expect(root.querySelector('h1')?.textContent).toContain('Humus Inspiration');
     store.applyPreset('production'); await fixture.whenStable();
     expect([...root.querySelectorAll('.desktop-nav a')].map(link => link.getAttribute('href'))).toEqual(['#pipeline','#vault','#resources']);
     expect([...root.querySelectorAll('.destination')].map(section => section.id)).toEqual(['pipeline','vault','resources']);

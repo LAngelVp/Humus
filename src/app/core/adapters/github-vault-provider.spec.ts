@@ -86,7 +86,7 @@ describe('GitHub REST y almacenamiento aislado', () => {
     expect((await provider.testConnection()).unborn).toBe(true);
     await provider.write('hub-config.json', '{}', null);
     expect(JSON.parse(String(fetcher.mock.calls.at(-1)![1].body))).toEqual({
-      message: 'Crimson Vault: save hub-config.json',
+      message: 'Humus Inspiration: save hub-config.json',
       content: 'e30=',
     });
     const missing = vi

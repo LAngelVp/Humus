@@ -229,3 +229,244 @@
     background: var(--bg-surface);
   }
 }
+.selection-bar,
+.batch-buttons,
+.select-all,
+.filter-toggle,
+.tile-check,
+.note-health,
+.inspect-head,
+.inspect-head .eyebrow,
+.inspect-edit,
+.inspect-links button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.selection-bar {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 12px;
+  min-height: 44px;
+  font-size: 13px;
+}
+.select-all,
+.tile-check,
+.filter-toggle,
+.quick-filters .pinned-filter {
+  min-height: 44px;
+  cursor: pointer;
+}
+.select-all input,
+.tile-check input,
+.pinned-filter input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent-secondary);
+  flex: none;
+}
+.tile-check {
+  min-width: 24px;
+  justify-content: center;
+  flex: none;
+}
+.batch-buttons {
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.batch-buttons .note-tool {
+  width: 38px;
+  height: 44px;
+}
+.filter-toggle {
+  margin-inline-start: auto;
+}
+.filter-toggle.active,
+.filter-toggle[aria-expanded='true'] {
+  color: var(--accent-secondary);
+}
+.quick-filters:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 14px;
+  padding: 4px 0 14px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.quick-filters label {
+  display: grid;
+  max-width: 100%;
+  min-width: 0;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.quick-filters select {
+  max-width: 100%;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  min-height: 38px;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.quick-filters .pinned-filter {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.note-collection .note-selected {
+  box-shadow: inset 3px 0 var(--accent-secondary);
+  background: var(--accent-wash);
+}
+.note-inspected .inspect-tool {
+  color: var(--accent-secondary);
+}
+.note-health {
+  font: 11px var(--font-mono);
+}
+.note-health.broken,
+.diagnostic {
+  color: #ebba86;
+}
+.explorer-layout cv-note-inspector {
+  display: block;
+  min-width: 0;
+  align-self: start;
+  position: sticky;
+  top: 14px;
+}
+.inspector-panel {
+  max-height: calc(100dvh - 28px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scrollbar-gutter: stable;
+  padding: 0 12px 18px 18px;
+  border-left: 1px solid var(--line);
+  font-size: 14px;
+  background: var(--bg-surface);
+}
+.inspect-head {
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-surface);
+}
+.inspector-panel h2 {
+  margin: 5px 0;
+  font: 550 22px/1.3 var(--font-display);
+}
+.inspect-path,
+.inspect-links small {
+  font: 11px var(--font-mono);
+  color: var(--text-secondary);
+}
+.inspector-panel dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 14px 0;
+}
+.inspector-panel dt {
+  color: var(--text-secondary);
+}
+.inspector-panel article {
+  padding-block: 14px;
+  min-width: 0;
+  border-block: 1px solid var(--line);
+}
+.inspector-panel article pre {
+  max-width: 100%;
+  overflow: auto;
+}
+.inspector-panel h3 {
+  margin: 16px 0 6px;
+  font: 550 16px var(--font-display);
+}
+.inspect-links {
+  list-style: none;
+  padding: 0;
+}
+.inspect-links li {
+  min-width: 0;
+  padding: 2px 0;
+}
+.inspect-links button {
+  min-height: 36px;
+  color: var(--accent-secondary);
+  text-align: left;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.inspect-links button:hover {
+  text-decoration: underline;
+}
+.inspect-resource small {
+  display: block;
+}
+.inspect-edit {
+  width: fit-content;
+  margin-top: 16px;
+}
+.inspect-feedback {
+  margin-block: 8px;
+  color: var(--accent-secondary);
+}
+@media (min-width: 1051px) {
+  .vault-explorer .explorer-layout.inspecting {
+    grid-template-columns: minmax(210px, 270px) minmax(0, 1fr) minmax(270px, 350px);
+    gap: 16px;
+  }
+  .inspecting .note-collection.bento .note-tile {
+    grid-column: span 6;
+  }
+  .inspecting .compact .note-tile {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .inspecting .compact .note-head {
+    width: 100%;
+  }
+}
+@media (max-width: 1050px) {
+  .explorer-layout cv-note-inspector {
+    position: fixed;
+    inset: auto 0 0 auto;
+    z-index: 12;
+    width: min(410px, 100%);
+  }
+  .inspector-panel {
+    max-height: 60dvh;
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-nav);
+    padding: 4px 16px 14px;
+    background: var(--bg-surface);
+  }
+}
+@media (max-width: 500px) {
+  .quick-filters label:not(.pinned-filter) {
+    width: calc(50% - 8px);
+  }
+  .quick-filters select {
+    min-height: 44px;
+  }
+  .note-head {
+    gap: 3px;
+  }
+  .tile-check {
+    min-width: 28px;
+  }
+  .batch-buttons {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .compact .note-head {
+    min-width: 0;
+  }
+  .inspector-panel {
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
+}

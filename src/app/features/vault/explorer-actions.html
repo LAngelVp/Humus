@@ -1,0 +1,203 @@
+<div class="selection-bar" role="group" aria-label="Selección de notas">
+  <label class="select-all"
+    ><input
+      #all
+      type="checkbox"
+      aria-label="Seleccionar todas las notas visibles"
+      [disabled]="!store.contents().length || store.busy()"
+      [checked]="!!store.contents().length && store.selection().size === store.contents().length"
+      [indeterminate]="store.selection().size > 0 && store.selection().size < store.contents().length"
+      (change)="all.checked ? store.selectVisible() : store.clearSelection()"
+    />
+    <span aria-live="polite">{{
+      store.selection().size === 1
+        ? '1 seleccionada'
+        : store.selection().size
+          ? store.selection().size + ' seleccionadas'
+          : 'Seleccionar'
+    }}</span></label
+  >
+  @if (store.selection().size) {
+    <div class="batch-buttons" role="group" aria-label="Acciones en lote">
+      <button
+        #move
+        type="button"
+        class="note-tool"
+        title="Mover selección"
+        aria-label="Mover selección"
+        (click)="open('move', move)"
+      >
+        <cv-icon name="move" />
+      </button>
+      <button
+        type="button"
+        class="note-tool"
+        title="Fijar selección"
+        aria-label="Fijar selección"
+        (click)="pin(true)"
+      >
+        <cv-icon name="pin" />
+      </button>
+      <button
+        type="button"
+        class="note-tool"
+        title="Desfijar selección"
+        aria-label="Desfijar selección"
+        (click)="pin(false)"
+      >
+        <cv-icon name="unpin" />
+      </button>
+      <button
+        #tagsButton
+        type="button"
+        class="note-tool"
+        title="Editar etiquetas de la selección"
+        aria-label="Editar etiquetas de la selección"
+        (click)="open('tags', tagsButton)"
+      >
+        <cv-icon name="tags" />
+      </button>
+      <button
+        #stageButton
+        type="button"
+        class="note-tool"
+        title="Cambiar etapa de la selección"
+        aria-label="Cambiar etapa de la selección"
+        (click)="open('stage', stageButton)"
+      >
+        <cv-icon name="pipeline" />
+      </button>
+      <button
+        type="button"
+        class="note-tool"
+        title="Limpiar selección"
+        aria-label="Limpiar selección"
+        (click)="store.clearSelection(); all.focus()"
+      >
+        <cv-icon name="close" />
+      </button>
+    </div>
+  }
+  <button
+    type="button"
+    class="filter-toggle"
+    aria-controls="quick-filters"
+    [attr.aria-expanded]="filters()"
+    [class.active]="store.hasFacets()"
+    (click)="filters.set(!filters())"
+  >
+    <cv-icon name="organize" [size]="16" />Filtros
+  </button>
+</div>
+<div id="quick-filters" class="quick-filters" role="group" aria-label="Filtros rápidos" [hidden]="!filters()">
+  <label
+    >Carpeta actual<select #scope (change)="store.select(scope.value)">
+      @for (path of store.paths(); track path) {
+        <option [value]="path" [selected]="path === store.current().path">
+          {{ path || 'Toda la bóveda' }}
+        </option>
+      }
+    </select></label
+  >
+  <label
+    >Tipo de medio<select #medium (change)="setMedia(medium.value)">
+      <option value="" [selected]="!store.facets().media">Todos</option>
+      @for (kind of media; track kind[0]) {
+        <option [value]="kind[0]" [selected]="store.facets().media === kind[0]">{{ kind[1] }}</option>
+      }
+      <option value="none" [selected]="store.facets().media === 'none'">Sin adjuntos</option>
+    </select></label
+  >
+  <label
+    >Etapa editorial<select #phase (change)="setStage(phase.value)">
+      <option value="" [selected]="!store.facets().stage">Todas</option>
+      @for (key of stages; track key) {
+        <option [value]="key" [selected]="store.facets().stage === key">{{ stageNames[key] }}</option>
+      }
+      <option value="none" [selected]="store.facets().stage === 'none'">Sin etapa</option>
+    </select></label
+  >
+  <label
+    >Estado de enlaces<select #health (change)="setHealth(health.value)">
+      <option value="" [selected]="!store.facets().health">Todos</option>
+      <option value="broken" [selected]="store.facets().health === 'broken'">Con enlaces rotos</option>
+      <option value="orphan" [selected]="store.facets().health === 'orphan'">Huérfanas</option>
+    </select></label
+  >
+  <label class="pinned-filter"
+    ><input
+      #pinOnly
+      type="checkbox"
+      [checked]="store.facets().pinned"
+      (change)="store.setFacet('pinned', pinOnly.checked)"
+    />Solo fijadas</label
+  >
+  @if (store.filtering()) {
+    <button type="button" class="secondary" (click)="store.clearFilters()">Restablecer filtros</button>
+  }
+</div>
+<dialog #modal aria-labelledby="batch-title" data-native-scroll (cancel)="close($event)">
+  @if (request(); as req) {
+    <header>
+      <div>
+        <small>{{
+          req.ids.length === 1 ? '1 nota seleccionada' : req.ids.length + ' notas seleccionadas'
+        }}</small>
+        <h2 id="batch-title">{{ dialogNames[req.mode] }}</h2>
+      </div>
+      <button class="icon-btn" type="button" aria-label="Cerrar acciones en lote" (click)="close()">
+        <cv-icon name="close" />
+      </button>
+    </header>
+    <form (submit)="$event.preventDefault(); confirm()">
+      @switch (req.mode) {
+        @case ('move') {
+          <label class="field"
+            >Carpeta de destino<select data-initial #dest (change)="folder.set(dest.value)">
+              @for (path of store.paths(); track path) {
+                <option [value]="path" [selected]="path === folder()">{{ path || 'Bóveda' }}</option>
+              }
+            </select></label
+          >
+        }
+        @case ('tags') {
+          <label class="field"
+            >Operación<select #op (change)="add.set(op.value === 'add')">
+              <option value="add">Añadir etiquetas</option>
+              <option value="remove">Quitar etiquetas</option>
+            </select></label
+          ><label class="field"
+            >Etiquetas separadas por comas<input
+              data-initial
+              #tagText
+              [value]="tags()"
+              (input)="tags.set(tagText.value)"
+          /></label>
+        }
+        @case ('stage') {
+          <label class="field"
+            >Etapa de destino<select data-initial #toStage (change)="selectStage(toStage.value)">
+              @for (key of stages; track key) {
+                <option [value]="key" [selected]="stage() === key">{{ stageNames[key] }}</option>
+              }
+              <option value="none">Quitar etapa (desvincular piezas)</option>
+            </select></label
+          >
+        }
+      }
+      @if (store.notice()) {
+        <p role="alert">{{ store.notice() }}</p>
+      }
+      <div class="actions">
+        <button class="secondary" type="button" (click)="close()">Cancelar</button
+        ><button
+          class="primary"
+          type="submit"
+          [disabled]="store.busy() || (req.mode === 'tags' && !tags().trim())"
+        >
+          Aplicar a la selección
+        </button>
+      </div>
+    </form>
+  }
+</dialog>

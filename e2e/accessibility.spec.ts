@@ -67,7 +67,7 @@ async function axe(page: Page) {
 test('temas, contraste renderizado, foco y lector virtual sobre el DOM real', async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Crimson Vault.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Humus Inspiration.' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await page.route('**/__test_reader.mjs', (route) =>
     route.fulfill({
@@ -89,7 +89,7 @@ test('temas, contraste renderizado, foco y lector virtual sobre el DOM real', as
       await virtual.stop();
     }
   });
-  for (const name of ['Crimson Vault', 'Paleta de comandos', 'Pomodoro', 'Bóveda de ideas'])
+  for (const name of ['Humus Inspiration', 'Paleta de comandos', 'Pomodoro', 'Bóveda de ideas'])
     expect(spoken.join('\n')).toContain(name);
   for (const theme of ['crimson', 'violet']) {
     if (theme === 'violet') {
@@ -131,7 +131,7 @@ test('zoom de página y reflujo a 200% sin desbordamiento ni controles superpues
 }, info) => {
   const screen = page.viewportSize()!;
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Crimson Vault.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Humus Inspiration.' })).toBeVisible();
   const devtools = await page.context().newCDPSession(page);
   await devtools.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 });
   expect(await page.evaluate(() => visualViewport!.scale)).toBeCloseTo(2, 1);

@@ -26,5 +26,5 @@ export class SyncPanel {
   protected confirm(item:Preview){this.preview.set(null);void this.result(item.kind==='backup'?this.sync.confirmImport(item.token):this.sync.connectFolder(item.token,item.kind==='empty-folder'?'seed-empty':'open'));}
   protected cancel(){this.preview.set(null);this.sync.cancelPreview();this.message.set('Operación cancelada.');}
   protected disconnect(){if(!this.sync.state().pendingPaths.length||window.confirm('Quedan archivos pendientes. ¿Desvincular sin eliminarlos?'))void this.result(this.sync.disconnectFolder());}
-  download(){const backup=this.sync.exportBackup();if(!backup.ok){this.message.set(syncMessages[backup.error.code]);return;}const url=URL.createObjectURL(backup.value),anchor=document.createElement('a');anchor.href=url;anchor.download='crimson-vault.json';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  download(){const backup=this.sync.exportBackup();if(!backup.ok){this.message.set(syncMessages[backup.error.code]);return;}const url=URL.createObjectURL(backup.value),anchor=document.createElement('a');anchor.href=url;anchor.download='humus-inspiration.json';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 }

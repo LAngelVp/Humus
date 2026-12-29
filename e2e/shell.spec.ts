@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('heading', { name: 'Crimson Vault.' })).toBeVisible({ timeout: 45000 });
+  await expect(page.getByRole('heading', { name: 'Humus Inspiration.' })).toBeVisible({ timeout: 45000 });
 });
 
 test('carga recursos locales, respeta el viewport y navega por anclas', async ({ page }, info) => {

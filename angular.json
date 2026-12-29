@@ -22,6 +22,16 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "mermaid.min.js",
+                "input": "node_modules/mermaid/dist",
+                "output": "diagramas"
+              },
+              {
+                "glob": "LICENSE",
+                "input": "node_modules/mermaid",
+                "output": "diagramas"
               }
             ],
             "styles": [

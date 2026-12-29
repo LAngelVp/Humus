@@ -1,6 +1,8 @@
-# Crimson Vault
+# Humus Inspiration
 
 Espacio de creación para pasar de una idea en Inbox a una pieza programada. Funciona en local y puede sincronizar la bóveda con una carpeta o con un repositorio de GitHub, sin backend. La arquitectura, el formato portable v1 y los criterios por fase están en [SPEC.md](SPEC.md).
+
+**Humus Inspiration** es la aplicación. **HumusData** es únicamente un nombre de repositorio de datos; no forma parte de la instalación ni se conecta automáticamente. Los respaldos y las claves de almacenamiento v1 siguen siendo compatibles. El título predeterminado antiguo del centro se muestra con la marca actual sin reescribir los datos; un título personalizado no cambia.
 
 Desde la cápsula, **Capturar** crea una nota en Inbox, incluso si la Bóveda está oculta. La paleta (`Ctrl+K` o `Cmd+K`) abre notas, fichas, secciones y acciones; habilitar un módulo oculto requiere confirmación. El Pomodoro alterna concentración de 25 minutos y descanso de 5, y reanuda el cómputo desde la hora de fin guardada.
 
@@ -19,6 +21,24 @@ En `/boveda`, selecciona una rama o una miga de la ruta para cambiar de ámbito.
 El menú `…` de cada carpeta permite personalizar icono y acento, fijarla, crear una subcarpeta, renombrar, mover o eliminar. En el árbol se puede usar el asa de arrastre o navegar con las flechas y abrir el menú con `Shift+F10`. **Mover a carpeta** es la alternativa al puntero para notas y ramas. El bloque **Fijados** también admite notas; un cambio de nombre o de ruta no pierde el acceso por UUID.
 
 Los catálogos y respaldos v1 anteriores se abren sin migración. Las carpetas vacías viven en `folderMeta` dentro de `hub-config.json`; Git no necesita archivos de relleno. Mover una rama conserva las identidades de sus notas y actualiza los wikilinks resolubles del cuerpo y del Pipeline. No reescribe ejemplos en código ni referencias ambiguas. La carpeta local y GitHub escriben los destinos antes de borrar los orígenes y publican el catálogo al final. No es una transacción de varios archivos: si se interrumpe, revisa los pendientes antes de desconectar. Si el destino está ocupado, puedes elegir otro nombre sin borrar el archivo ajeno. Se confirman los borrados de ramas; sus adjuntos y directorios físicos no se eliminan recursivamente.
+
+**Seleccionar y organizar.** Usa las casillas en Bento o Lista, `Shift` para un rango en el orden visible o `Ctrl`/`Cmd` + clic en el cuerpo de una tarjeta para alternarla. La casilla de la barra selecciona todas las notas visibles. Puedes mover, fijar, desfijar, añadir o quitar etiquetas de cabecera y asignar una etapa editorial. Se guarda una sola revisión para todo el lote; si un nombre colisiona, no se mueve ninguna nota. Cambiar de vista conserva la selección. Al filtrar se retiran de la selección las notas ocultas.
+
+La etapa pertenece a las **piezas**, no al archivo `.md`: asignarla mueve todas las piezas vinculadas a la nota o crea una si falta. **Quitar etapa** desvincula esas piezas sin borrar sus fechas, checklists o referencias. Quitar una etiqueta de cabecera no borra el hashtag que el autor haya escrito en el cuerpo.
+
+**Vista rápida.** Pulsa el ojo o el cuerpo de una tarjeta para inspeccionar su Markdown, fecha de modificación, etiquetas, etapas y relaciones. El título sigue abriendo el editor. Los enlaces a otras notas y sus backlinks cambian solo el inspector, aunque el destino esté fuera de los filtros. En móvil se abre un panel inferior; ciérralo con la cruz o `Esc` para volver al control de origen. Consultar no crea notas ni descarga imágenes externas.
+
+**Filtros.** Combina búsqueda y etiqueta con carpeta actual, **Solo fijadas**, tipo de medio (incluido **Sin adjuntos**), etapa y estado de enlaces. **Huérfana** significa que ninguna otra nota la enlaza y que tampoco enlaza a otra nota resuelta. **Enlace roto** señala un destino ausente; el inspector distingue una ruta inválida y ofrece los candidatos de un destino ambiguo. Los ejemplos de código se ignoran. Los enlaces Markdown relativos a `.md` también participan en el índice. Un nombre como `[[Portada.png]]` se resuelve primero como nota; si no existe, se clasifica como adjunto por su extensión, sin comprobar el archivo binario. **Restablecer filtros** conserva la carpeta actual.
+
+## Bloques Markdown
+
+En una nota, usa la barra **Insertar** de los modos Editor y Dividido. La inserción ocupa la selección o el punto del cursor; cancelar el asistente no cambia la nota. La tabla permite elegir **1–8 filas de datos y 1–6 columnas**, editar encabezados y alinear cada columna. El cursor queda en la primera celda de datos. Tareas y citas admiten texto seleccionado de varias líneas; los bloques de código conservan ejemplos que ya contienen cercas.
+
+El asistente de diagramas ofrece **flujo, secuencia, mapa mental, arquitectura, calendario de publicación y ciclo de revisión**. Edita la fuente para ver el resultado en vivo. En el archivo solo se guarda la cerca `mermaid`: el SVG y los avisos no forman parte del Markdown ni del catálogo. Un error muestra el detalle y la fuente del bloque sin impedir el guardado ni el dibujo de otros diagramas. Mermaid se ejecuta localmente y sin CDN, también en producción una vez preparada la caché offline. La vista limita el tamaño a 24 000 caracteres y controla su propia configuración.
+
+**Estructura** inserta una **Ficha de escena** (intención, planos y checklist) o una **Guía de entrevista** (enfoque, preguntas y seguimiento) sin reemplazar la nota completa. Solo con foco en el cuerpo del editor, `Ctrl+Shift` (o `Cmd+Shift`) más `1`, `2`, `3`, `4` o `5` activa respectivamente **Tabla**, **Diagrama**, **Tarea**, **Estructura** o **Wikilink**. El asistente respeta la selección y `Esc` cancela. `Ctrl/Cmd+K` sigue abriendo la paleta global.
+
+**Wikilink** propone notas por ruta y admite un alias opcional. **Adjunto** acepta una ruta desde la raíz de la bóveda (p. ej., `Adjuntos/Plan de rodaje.pdf`) o una ruta explícita `./` o `../` desde la nota. Se guarda un enlace Markdown relativo; la vista previa identifica el destino sin intentar abrirlo como ruta de la SPA. No se suben ni se descargan binarios.
 
 ## Desarrollo local
 
@@ -62,6 +82,8 @@ La cápsula muestra **GitHub Cloud** y el estado. Sin red, puedes editar localme
 Las pruebas de Fase 6 interceptan `https://api.github.com/**` y usan un PAT sintético. Comprueban lectura recursiva, UTF-8, SHA de PUT/DELETE, commits parciales, recarga, conflictos y aislamiento de credenciales. No validan una cuenta personal ni políticas concretas de una organización.
 
 Las pruebas de Fase 7 recorren un `HumusData` **simulado** y una carpeta OPFS temporal con handles reales. Comprueban el movimiento con ratón, toque y teclado, el orden PUT/DELETE, la identidad del enlace reescrito, los fijados y la conservación de adjuntos. No necesitan ni modifican el repositorio personal de datos.
+
+Las pruebas de lotes observan ambos destinos y las referencias antes del primer DELETE, su SHA y un solo catálogo final. Los recorridos de lectura comprueban que la revisión no cambia al filtrar o inspeccionar, que no hay solicitudes externas al mostrar adjuntos y que un diagrama se puede abrir en el inspector después de desconectar la red.
 
 En producción, tras una primera carga en línea y la preparación del service worker, los módulos locales se pueden abrir sin red aunque no se hayan visitado. La caché incluye solo archivos de aplicación; no almacena datos de la bóveda ni respuestas sociales. Está desactivada en desarrollo para no interferir con HMR. Para comprobar manualmente la integración destinada a Obsidian, vincula una carpeta de prueba, edita una nota desde ambas aplicaciones y revisa el conflicto antes de elegir una versión.
 

@@ -86,6 +86,286 @@ test('explorador avanzado mueve una nota por CDK, renombra la rama y conserva el
   await page.getByRole('button',{name:'Lista compacta'}).click();await page.reload();await expect(page.getByRole('button',{name:'Lista compacta'})).toHaveAttribute('aria-pressed','true');await cards.getByRole('link',{name:'Referencia principal'}).click();await page.getByRole('link',{name:'Abrir plano',exact:true}).click();await expect(page).toHaveURL(new RegExp('/notas/'+id+'$'));await expect(page.getByRole('textbox',{name:'Título',exact:true})).toHaveValue('Plan de rodaje');
 });
 
+test('lote en Bento y Lista conserva UUID, YAML y orden de publicación en GitHub simulado', async ({
+  page,
+}, info) => {
+  const repo = new GitHubRepository(true, 'archivo-de-prueba'),
+    prefix = 'datos/',
+    source = 'Ideas/Luz.md',
+    second = 'Guiones/Toma.md',
+    reference = 'Guiones/Referencia.md',
+    dest = 'Estrategia/';
+  const firstId = randomUUID(),
+    secondId = randomUUID(),
+    one = repo.put(
+      prefix + source,
+      `---\ncv-id: ${firstId}\ntitle: Apertura\ntags: [azul]\nfuente-externa: conservar\n---\n[[Guiones/Toma|Siguiente]] #cuerpo`,
+    ),
+    two = repo.put(prefix + second, `---\ncv-id: ${secondId}\ntitle: Cobertura\n---\n[[Ideas/Luz|Anterior]]`),
+    literal = '```md\n[[Ideas/Luz]]\n[[Guiones/Toma]]\n```';
+  repo.put(prefix + reference, '[[Ideas/Luz|A]] y [[Guiones/Toma|B]]\n\n' + literal);
+  repo.put(prefix + 'Inbox/Luz.md', 'Otra nota');
+  repo.put(prefix + 'Adjuntos/guía.pdf', 'ADJUNTO DE PRUEBA');
+  await intercept(page, repo);
+  await page.goto('/');
+  const cloud = await form(page, 'datos', false, repo.repository);
+  await cloud.getByRole('button', { name: 'Conectar y sincronizar' }).click();
+  await cloud.getByRole('button', { name: 'Confirmar sincronización' }).click();
+  await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: /Abrir bóveda/ }).click();
+  const cards = page.getByRole('list', { name: 'Notas de la carpeta' }),
+    actions = page.getByRole('group', { name: 'Acciones en lote' }),
+    modal = page.getByRole('dialog'),
+    confirm = modal.getByRole('button', { name: 'Aplicar a la selección' }),
+    catalog = () => JSON.parse(repo.files.get(prefix + 'hub-config.json')!.text);
+  const select = async () => {
+    await cards.getByRole('checkbox', { name: 'Seleccionar Apertura', exact: true }).check();
+    await cards.getByRole('checkbox', { name: 'Seleccionar Cobertura', exact: true }).check();
+  };
+  await page.getByLabel('Ordenar').selectOption('title');
+  if (info.project.name === 'escritorio') {
+    await cards.getByRole('checkbox', { name: 'Seleccionar Apertura' }).check();
+    await cards.getByRole('checkbox', { name: 'Seleccionar Cobertura' }).click({ modifiers: ['Shift'] });
+    const tile = cards
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('link', { name: 'Referencia', exact: true }) });
+    await tile.locator('time').click({ modifiers: ['Control'] });
+    await expect(tile.getByRole('checkbox')).toBeChecked();
+    await tile.locator('time').click({ modifiers: ['Control'] });
+  } else await select();
+  await page.getByRole('button', { name: 'Lista compacta' }).click();
+  await expect(cards.getByRole('checkbox', { checked: true })).toHaveCount(2);
+  await actions.getByRole('button', { name: 'Fijar selección', exact: true }).click();
+  await expect.poll(() => catalog().pinnedNoteIds?.slice().sort()).toEqual([firstId, secondId].sort());
+  await expect(actions).toHaveCount(0);
+  await select();
+  await actions.getByRole('button', { name: 'Editar etiquetas de la selección' }).click();
+  await modal.getByLabel('Etiquetas separadas por comas').fill('rodaje, revisión');
+  await confirm.click();
+  await expect(modal).toBeHidden();
+  await expect.poll(() => repo.files.get(prefix + second)?.text).toContain('rodaje');
+  await expect(cards.getByRole('listitem').filter({ hasText: 'Apertura' })).toContainText('#cuerpo');
+  await select();
+  await actions.getByRole('button', { name: 'Editar etiquetas de la selección' }).click();
+  await modal.getByLabel('Operación').selectOption('remove');
+  await modal.getByLabel('Etiquetas separadas por comas').fill('revisión');
+  await confirm.click();
+  await expect(modal).toBeHidden();
+  expect(repo.files.get(prefix + source)!.text).not.toContain('revisión');
+  expect(repo.files.get(prefix + source)!.text).toContain('azul');
+  await select();
+  await actions.getByRole('button', { name: 'Cambiar etapa de la selección' }).click();
+  await modal.getByLabel('Etapa de destino').selectOption('recording');
+  await confirm.click();
+  await expect(modal).toBeHidden();
+  const pieces = catalog().pipeline;
+  expect(pieces.map((piece: { noteId: string }) => piece.noteId).sort()).toEqual([firstId, secondId].sort());
+  expect(pieces.map((piece: { stage: string }) => piece.stage)).toEqual(['recording', 'recording']);
+  const prior = [source, second].map((path) => repo.files.get(prefix + path)!.sha);
+  expect(prior).not.toEqual([one, two]);
+  repo.writes.length = 0;
+  await select();
+  await actions.getByRole('button', { name: 'Mover selección' }).click();
+  await modal.getByLabel('Carpeta de destino').selectOption('Inbox');
+  await confirm.click();
+  await expect(modal.getByRole('alert')).toBeVisible();
+  expect(repo.writes).toEqual([]);
+  await modal.getByLabel('Carpeta de destino').selectOption('Estrategia');
+  await confirm.click();
+  await expect(modal).toBeHidden();
+  const writes = repo.writes;
+  expect(
+    writes
+      .slice(0, 2)
+      .map((write) => write.path)
+      .sort(),
+  ).toEqual([prefix + dest + 'Luz.md', prefix + dest + 'Toma.md']);
+  expect(writes.slice(0, 2).every((write) => write.method === 'PUT' && write.sha === undefined)).toBe(true);
+  expect(writes[2]).toMatchObject({ method: 'PUT', path: prefix + reference });
+  expect(
+    writes
+      .slice(3, 5)
+      .map((write) => [write.method, write.path, write.sha])
+      .sort(),
+  ).toEqual(
+    [
+      ['DELETE', prefix + source, prior[0]],
+      ['DELETE', prefix + second, prior[1]],
+    ].sort(),
+  );
+  expect(writes.slice(5).map((write) => write.path)).toEqual([prefix + 'hub-config.json']);
+  expect(catalog().noteIndex).toEqual(
+    expect.arrayContaining([
+      { id: firstId, path: dest + 'Luz.md' },
+      { id: secondId, path: dest + 'Toma.md' },
+    ]),
+  );
+  expect(repo.files.get(prefix + reference)!.text).toContain('[[Estrategia/Luz|A]] y [[Estrategia/Toma|B]]');
+  expect(repo.files.get(prefix + reference)!.text).toContain(literal);
+  expect(repo.files.get(prefix + dest + 'Luz.md')!.text).toContain('fuente-externa: conservar');
+  expect(repo.files.get(prefix + dest + 'Toma.md')!.text).toContain('[[Estrategia/Luz|Anterior]]');
+  expect(repo.files.get(prefix + 'Adjuntos/guía.pdf')?.text).toBe('ADJUNTO DE PRUEBA');
+  await select();
+  await actions.getByRole('button', { name: 'Cambiar etapa de la selección' }).click();
+  await modal.getByLabel('Etapa de destino').selectOption('none');
+  await confirm.click();
+  await expect(modal).toBeHidden();
+  expect(catalog().pipeline.map((piece: { id: string }) => piece.id)).toEqual(
+    pieces.map((piece: { id: string }) => piece.id),
+  );
+  expect(catalog().pipeline.every((piece: { noteId: string | null }) => piece.noteId === null)).toBe(true);
+  await select();
+  await actions.getByRole('button', { name: 'Desfijar selección', exact: true }).click();
+  await expect.poll(() => catalog().pinnedNoteIds).toEqual([]);
+  await page.reload();
+  await expect(cards.getByRole('checkbox', { checked: true })).toHaveCount(0);
+  await expect(cards.getByRole('link', { name: 'Apertura', exact: true })).toHaveAttribute(
+    'href',
+    '/notas/' + firstId,
+  );
+});
+
+test('bloques Markdown: guardar y renombrar conserva catálogo v1, UUID, YAML y ejemplos literales', async ({
+  page,
+}) => {
+  const repo = new GitHubRepository(true, 'HumusData'),
+    prefix = 'vault/',
+    doc = 'Guiones/2026/Mapa.md',
+    old = 'Ideas/Luz.md',
+    next = 'Ideas/Faro.md';
+  const docId = randomUUID(),
+    targetId = randomUUID(),
+    pieceId = randomUUID(),
+    instant = '2026-03-01T10:00:00.000Z';
+  await intercept(page, repo);
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Nueva nota', exact: true })).toBeVisible();
+  const base = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).snapshot, vaultKey);
+  const { notes: unusedNotes, ...portable } = base;
+  expect(unusedNotes).toHaveLength(0);
+  const catalog = {
+    ...portable,
+    noteIndex: [
+      { id: docId, path: doc },
+      { id: targetId, path: old },
+    ],
+    folderMeta: { 'Guiones/2026': { icon: 'video', color: '#79C8CE', pinned: true } },
+    pinnedNoteIds: [docId],
+    pipeline: [
+      {
+        id: pieceId,
+        title: 'Toma de luz',
+        description: 'Revisar el encuadre',
+        stage: 'recording',
+        position: 0,
+        noteId: docId,
+        inspirationId: null,
+        checklist: [],
+        scheduledFor: '2027-01-03',
+        createdAt: instant,
+        updatedAt: instant,
+      },
+    ],
+  };
+  repo.put(prefix + 'hub-config.json', JSON.stringify(catalog));
+  repo.put(
+    prefix + doc,
+    `---\ncv-id: ${docId}\ntitle: Guion breve\ntags: [rodaje, luz cálida]\ncv-created: ${instant}\ncv-updated: ${instant}\nfuente-externa: azul # conservar\n---\nAntes\r\n\r\nEJEMPLO\r\n\r\nEnlace: AQUÍ.\r\n`,
+  );
+  const sha = repo.put(prefix + old, `---\ncv-id: ${targetId}\ntitle: Luz\n---\nLa toma.`);
+  repo.put(prefix + 'Adjuntos/hoja.txt', 'No administrado');
+  const cloud = await form(page, 'vault', false, repo.repository);
+  await cloud.getByRole('button', { name: 'Conectar y sincronizar' }).click();
+  await cloud.getByRole('button', { name: 'Confirmar sincronización' }).click();
+  await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: /Abrir bóveda/ }).click();
+  const list = page.getByRole('list', { name: 'Notas de la carpeta' });
+  await list.getByRole('link', { name: 'Guion breve', exact: true }).click();
+  const area = page.getByRole('textbox', { name: 'Markdown de la nota' });
+  const selectWord = async (word: string) =>
+    area.evaluate((node, value) => {
+      const input = node as HTMLTextAreaElement,
+        index = input.value.indexOf(value);
+      if (index < 0) throw Error('Texto no encontrado');
+      input.focus();
+      input.setSelectionRange(index, index + value.length);
+    }, word);
+  await selectWord('EJEMPLO');
+  await page.getByRole('button', { name: 'Insertar código', exact: true }).click();
+  let modal = page.getByRole('dialog', { name: 'Código', exact: true });
+  await modal.getByLabel('Lenguaje', { exact: true }).fill('markdown');
+  const literal = '```mermaid\nflowchart LR\n  A --> B\n```\n[[Ideas/Luz|Literal]]';
+  await modal.getByRole('textbox', { name: 'Contenido del código' }).fill(literal);
+  await modal.getByRole('button', { name: 'Insertar bloque' }).click();
+  await selectWord('AQUÍ');
+  await page.getByRole('button', { name: 'Insertar wikilink' }).click();
+  modal = page.getByRole('dialog', { name: 'Wikilink', exact: true });
+  await modal.getByLabel('Destino de bóveda').fill('Ideas/Luz');
+  await modal.getByRole('textbox', { name: 'Alias (opcional)' }).fill('Luz guía');
+  await modal.getByRole('button', { name: 'Insertar bloque' }).click();
+  await page.getByRole('button', { name: 'Guardar nota' }).click();
+  await expect
+    .poll(() => repo.files.get(prefix + doc)?.text)
+    .toContain('Enlace: [[Ideas/Luz|Luz guía]].\r\n');
+  const fenced = '````markdown\r\n' + literal.replace(/\n/g, '\r\n') + '\r\n````';
+  expect(repo.files.get(prefix + doc)!.text).toContain(fenced);
+  const preview = page.getByRole('article', { name: 'Vista previa Markdown', exact: true });
+  await expect(preview.locator('figure')).toHaveCount(0);
+  await expect(preview.getByRole('link', { name: 'Literal' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Explorador', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Ruta de la bóveda' })
+    .getByRole('button', { name: 'Bóveda', exact: true })
+    .click();
+  await list.getByRole('button', { name: 'Organizar nota Luz', exact: true }).click();
+  modal = page.getByRole('dialog');
+  await modal.getByRole('button', { name: 'Cambiar nombre', exact: true }).click();
+  await modal.getByRole('textbox', { name: 'Nuevo nombre' }).fill('Faro');
+  repo.writes.length = 0;
+  await modal.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+  await expect(modal).toBeHidden();
+  expect(repo.writes.map((write) => [write.method, write.path])).toEqual([
+    ['PUT', prefix + next],
+    ['PUT', prefix + doc],
+    ['DELETE', prefix + old],
+    ['PUT', prefix + 'hub-config.json'],
+  ]);
+  expect(repo.writes[2].sha).toBe(sha);
+  const raw = repo.files.get(prefix + doc)!.text,
+    saved = JSON.parse(repo.files.get(prefix + 'hub-config.json')!.text);
+  expect(raw).toContain(fenced);
+  expect(raw).toContain('Enlace: [[Ideas/Faro|Luz guía]].\r\n');
+  expect(raw).toContain('fuente-externa: azul # conservar');
+  expect(raw).not.toContain('<svg');
+  expect(saved).toMatchObject({
+    schemaVersion: 1,
+    folderMeta: catalog.folderMeta,
+    pinnedNoteIds: [docId],
+    pipeline: catalog.pipeline,
+  });
+  expect(saved.noteIndex).toContainEqual({ id: targetId, path: next });
+  expect(repo.files.get(prefix + 'Adjuntos/hoja.txt')?.text).toBe('No administrado');
+  const stored = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!).snapshot.notes,
+    vaultKey,
+  );
+  const record = stored.find((note: { id: string }) => note.id === docId);
+  expect(record).toMatchObject({
+    id: docId,
+    path: doc,
+    title: 'Guion breve',
+    tags: ['rodaje', 'luz cálida'],
+    createdAt: instant,
+  });
+  expect(new Date(record.updatedAt).toISOString()).toBe(record.updatedAt);
+  expect(record.updatedAt).not.toBe(instant);
+  await page.goto('/notas/' + docId);
+  await preview.getByRole('link', { name: 'Luz guía' }).click();
+  await expect(page).toHaveURL(new RegExp('/notas/' + targetId + '$'));
+});
+
 test('prueba y confirma GitHub, guarda Markdown, reanuda y resuelve un 409 con el SHA revisado', async ({
   page,
 }) => {

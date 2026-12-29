@@ -1,0 +1,239 @@
+<div class="insert-bar" role="group" aria-label="Inserción Markdown">
+  <span>Insertar</span>
+  @for (tool of tools; track tool) {
+    <button
+      class="tool"
+      type="button"
+      [attr.aria-label]="'Insertar ' + labels[tool].toLowerCase()"
+      [title]="
+        'Insertar ' +
+        labels[tool].toLowerCase() +
+        (shortcutFor(tool) ? ' (Ctrl/Cmd + Shift + ' + shortcutFor(tool) + ')' : '')
+      "
+      [attr.aria-keyshortcuts]="
+        shortcutFor(tool) ? 'Control+Shift+' + shortcutFor(tool) + ' Meta+Shift+' + shortcutFor(tool) : null
+      "
+      [attr.aria-haspopup]="tool === 'quote' || tool === 'task' ? null : 'dialog'"
+      (click)="requested.emit(tool)"
+    >
+      <cv-icon [name]="tool" [size]="17" />
+    </button>
+  }
+</div>
+<dialog #builder aria-labelledby="block-title" data-native-scroll (cancel)="cancel($event)">
+  @if (active(); as tool) {
+    <header>
+      <div>
+        <small class="eyebrow">BLOQUES MARKDOWN</small>
+        <h2 id="block-title"><cv-icon [name]="tool" [size]="20" />{{ labels[tool] }}</h2>
+      </div>
+      <button class="icon-btn" type="button" aria-label="Cerrar asistente" title="Cerrar" (click)="cancel()">
+        <cv-icon name="close" />
+      </button>
+    </header>
+    <form (submit)="$event.preventDefault(); confirm()">
+      <div class="builder-layout">
+        <div class="fields">
+          @switch (tool) {
+            @case ('table') {
+              <fieldset>
+                <legend>Tamaño de la tabla</legend>
+                <div class="sizing">
+                  <div
+                    class="matrix"
+                    role="radiogroup"
+                    aria-label="Filas de datos por columnas"
+                    (keydown)="gridKey($event)"
+                  >
+                    @for (row of rowSizes; track row) {
+                      @for (col of colSizes; track col) {
+                        <button
+                          type="button"
+                          role="radio"
+                          [attr.aria-label]="row + ' × ' + col"
+                          [title]="row + ' × ' + col"
+                          [attr.data-size]="row + 'x' + col"
+                          [class.filled]="row <= rows() && col <= cols()"
+                          [attr.aria-checked]="row === rows() && col === cols()"
+                          [attr.tabindex]="row === rows() && col === cols() ? 0 : -1"
+                          (click)="size(row, col)"
+                        ></button>
+                      }
+                    }
+                  </div>
+                  <output
+                    ><b>{{ rows() }} × {{ cols() }}</b
+                    >Filas de datos × columnas</output
+                  >
+                </div>
+              </fieldset>
+              <fieldset class="column-fields">
+                <legend>Columnas</legend>
+                @for (column of visibleColumns(); track $index; let index = $index) {
+                  <div class="column-row">
+                    <label class="field"
+                      >Encabezado {{ index + 1
+                      }}<input
+                        #name
+                        maxlength="160"
+                        [value]="column.header"
+                        (input)="header(index, name.value)" /></label
+                    ><label class="field"
+                      >Alineación<select
+                        #alignInput
+                        [attr.aria-label]="'Alineación de columna ' + (index + 1)"
+                        (change)="align(index, alignInput.value)"
+                      >
+                        <option value="left" [selected]="column.align === 'left'">Izquierda</option>
+                        <option value="center" [selected]="column.align === 'center'">Centro</option>
+                        <option value="right" [selected]="column.align === 'right'">Derecha</option>
+                      </select></label
+                    >
+                  </div>
+                }
+              </fieldset>
+            }
+            @case ('diagram') {
+              <label class="field"
+                >Plantilla de diagrama<select
+                  data-initial
+                  #diagramKind
+                  (change)="template(diagramKind.value)"
+                >
+                  @for (kind of kinds; track kind) {
+                    <option [value]="kind" [selected]="diagram() === kind">{{ examples[kind].label }}</option>
+                  }
+                </select></label
+              >
+              <label class="field"
+                >Fuente Mermaid<textarea
+                  #diagramInput
+                  class="mono"
+                  rows="8"
+                  spellcheck="false"
+                  [value]="diagramSource()"
+                  (input)="setDiagram(diagramInput.value)"
+                ></textarea>
+              </label>
+            }
+            @case ('outline') {
+              <label class="field"
+                >Estructura de nota<select data-initial #layout (change)="setOutline(layout.value)">
+                  @for (entry of outlines; track entry[0]) {
+                    <option [value]="entry[0]" [selected]="entry[0] === outline()">
+                      {{ entry[1].label }}
+                    </option>
+                  }
+                </select></label
+              >
+              <label class="field"
+                >Texto inicial<textarea
+                  #intro
+                  rows="4"
+                  [value]="content()"
+                  (input)="content.set(intro.value)"
+                ></textarea>
+              </label>
+            }
+            @case ('callout') {
+              <label class="field"
+                >Tipo de llamada<select data-initial #calloutKind (change)="setCallout(calloutKind.value)">
+                  @for (key of callouts; track key) {
+                    <option [value]="key" [selected]="callout() === key">{{ calloutLabels[key] }}</option>
+                  }
+                </select></label
+              >
+              <label class="field"
+                >Texto de la llamada<textarea
+                  #calloutInput
+                  rows="5"
+                  [value]="content()"
+                  (input)="content.set(calloutInput.value)"
+                ></textarea>
+              </label>
+            }
+            @case ('code') {
+              <label class="field"
+                >Lenguaje<input
+                  data-initial
+                  #lang
+                  list="block-languages"
+                  maxlength="40"
+                  [value]="language()"
+                  (input)="language.set(lang.value)" /></label
+              ><datalist id="block-languages">
+                <option value="text"></option>
+                <option value="typescript"></option>
+                <option value="javascript"></option>
+                <option value="python"></option>
+                <option value="json"></option>
+                <option value="markdown"></option>
+              </datalist>
+              <label class="field"
+                >Contenido del código<textarea
+                  #codeInput
+                  class="mono"
+                  spellcheck="false"
+                  rows="7"
+                  [value]="content()"
+                  (input)="content.set(codeInput.value)"
+                ></textarea>
+              </label>
+            }
+            @case ('wiki') {
+              <label class="field"
+                >Destino de bóveda<input
+                  data-initial
+                  #wiki
+                  list="block-notes"
+                  placeholder="Ideas/Referencia"
+                  [value]="target()"
+                  (input)="target.set(wiki.value)" /></label
+              ><datalist id="block-notes">
+                @for (option of options(); track option.id) {
+                  <option [value]="option.target">{{ option.label }}</option>
+                }
+              </datalist>
+              <label class="field"
+                >Alias (opcional)<input #alias [value]="caption()" (input)="caption.set(alias.value)"
+              /></label>
+            }
+            @case ('attachment') {
+              <label class="field"
+                >Ruta del adjunto en la bóveda<input
+                  data-initial
+                  #attachment
+                  placeholder="Adjuntos/Guion.pdf"
+                  [value]="target()"
+                  (input)="target.set(attachment.value)"
+              /></label>
+              <label class="field"
+                >Texto del enlace (opcional)<input
+                  #captionInput
+                  [value]="caption()"
+                  (input)="caption.set(captionInput.value)"
+              /></label>
+            }
+          }
+          @if (draft().error) {
+            <p class="field-error" role="status">{{ draft().error }}</p>
+          }
+        </div>
+        <section class="sample" aria-label="Muestra del bloque">
+          <h3>Vista previa</h3>
+          <article
+            aria-label="Vista previa del bloque"
+            [cvMarkdownPreview]="preview()"
+            (click)="$event.preventDefault()"
+          ></article>
+        </section>
+      </div>
+      <footer>
+        <button type="button" class="secondary" (click)="cancel()">Cancelar</button
+        ><button type="submit" class="primary" [disabled]="!draft().value">
+          <cv-icon name="plus" [size]="16" />Insertar bloque
+        </button>
+      </footer>
+    </form>
+  }
+</dialog>

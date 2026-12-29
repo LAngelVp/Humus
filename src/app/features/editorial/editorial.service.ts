@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { addDays,addMonths,addWeeks,eachDayOfInterval,endOfMonth,endOfWeek,format,isValid,parseISO,startOfMonth,startOfWeek } from 'date-fns';
-import { Id, now, PipelineItem, Stage, uid } from '../../core/models/vault';
+import { Id, newPiece, now, PipelineItem, Stage } from '../../core/models/vault';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
 
 export { stageNames } from '../../core/models/vault';
@@ -15,10 +15,34 @@ export function movePiece(items:readonly PipelineItem[],id:Id<'piece'>,to:Stage,
   const affected=new Map([...target.map((item,index)=>({...item,position:index})),...(source.stage===to?[]:ordered(source.stage).map((item,index)=>({...item,position:index})))].map(item=>[item.id,item]));
   return items.map(item=>{const result=affected.get(item.id);return result&&(result.stage!==item.stage||result.position!==item.position)?{...result,updatedAt:now()}:item;});
 }
-@Injectable({providedIn:'root'})
+@Injectable({ providedIn: 'root' })
 export class EditorialService {
-  private readonly sync=inject(VaultSyncService);
-  async add(title:string){const name=title.trim(),id=uid<'piece'>(),time=now();if(!name)return null;const result=await this.sync.edit(v=>({...v,pipeline:[...v.pipeline,{id,title:name,description:'',stage:'idea',position:v.pipeline.filter(item=>item.stage==='idea').length,scheduledFor:null,noteId:null,inspirationId:null,checklist:[],createdAt:time,updatedAt:time}]}));return result.ok?id:null;}
-  patch(id:Id<'piece'>,change:Partial<Pick<PipelineItem,'title'|'description'|'scheduledFor'|'noteId'|'inspirationId'|'checklist'>>){return this.sync.edit(v=>({...v,pipeline:v.pipeline.map(item=>item.id===id?{...item,...change,updatedAt:now()}:item)}));}
-  move(id:Id<'piece'>,stage:Stage,index=Number.MAX_SAFE_INTEGER){return this.sync.edit(v=>({...v,pipeline:movePiece(v.pipeline,id,stage,index)}));}
+  private readonly sync = inject(VaultSyncService);
+  async add(title: string) {
+    const name = title.trim();
+    if (!name) return null;
+    const piece = newPiece(name, 'idea', 0);
+    const result = await this.sync.edit((v) => ({
+      ...v,
+      pipeline: [
+        ...v.pipeline,
+        { ...piece, position: v.pipeline.filter((item) => item.stage === 'idea').length },
+      ],
+    }));
+    return result.ok ? piece.id : null;
+  }
+  patch(
+    id: Id<'piece'>,
+    change: Partial<
+      Pick<PipelineItem, 'title' | 'description' | 'scheduledFor' | 'noteId' | 'inspirationId' | 'checklist'>
+    >,
+  ) {
+    return this.sync.edit((v) => ({
+      ...v,
+      pipeline: v.pipeline.map((item) => (item.id === id ? { ...item, ...change, updatedAt: now() } : item)),
+    }));
+  }
+  move(id: Id<'piece'>, stage: Stage, index = Number.MAX_SAFE_INTEGER) {
+    return this.sync.edit((v) => ({ ...v, pipeline: movePiece(v.pipeline, id, stage, index) }));
+  }
 }

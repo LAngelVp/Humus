@@ -1,9 +1,11 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, linkedSignal, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FolderMeta, HubConfig, Id, pathKey, stages, VaultSnapshot } from '../../core/models/vault';
-import { MarkdownParserService, parentOf } from '../../core/services/markdown-parser.service';
+import { MarkdownParserService, parentOf, ParsedMarkdown } from '../../core/services/markdown-parser.service';
 import { NotesService, templates } from '../../core/services/notes.service';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
+import { applyBatch, BatchAction } from './bulk-notes';
+import { indexInsights, matchesFacets, noFacets, NoteFacets } from './note-insights';
 import {
   createFolder,
   ExplorerItem,
@@ -60,8 +62,7 @@ export interface TreeLine {
 interface BodySummary {
   body: string;
   excerpt: string;
-  seconds: number;
-  tags: readonly string[];
+  parsed: ParsedMarkdown;
 }
 
 @Injectable()
@@ -75,14 +76,38 @@ export class ExplorerStore {
   readonly syncLabel = this.sync.label;
   readonly query = signal('');
   readonly tag = signal('');
+  readonly facets = signal<NoteFacets>(noFacets);
   readonly notice = signal('');
   readonly busy = signal(false);
   private readonly selected = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('carpeta') ?? '');
   private readonly expanded = signal<ReadonlySet<string>>(new Set(['']));
   private cache = new Map<Id<'note'>, BodySummary>();
+  private readonly noteList = computed(() => this.snapshot().notes);
+  readonly bodies = computed(() => {
+    const next = new Map<Id<'note'>, BodySummary>();
+    for (const note of this.noteList()) {
+      let cached = this.cache.get(note.id);
+      if (!cached || cached.body !== note.markdown) {
+        const parsed = this.parser.parse(note.markdown, { inspect: true }),
+          excerpt = [...parsed.plainText].slice(0, 160).join('');
+        cached = {
+          body: note.markdown,
+          parsed,
+          excerpt: excerpt.length < parsed.plainText.length ? excerpt + '…' : excerpt,
+        };
+      }
+      next.set(note.id, cached);
+    }
+    return (this.cache = next);
+  });
+  readonly insights = computed(() => {
+    const bodies = this.bodies();
+    return indexInsights(this.noteList(), (note) => bodies.get(note.id)!.parsed, this.parser);
+  });
+  readonly pins = computed(() => new Set(this.snapshot().pinnedNoteIds));
   readonly rows = computed<NoteRow[]>(() => {
     const vault = this.snapshot(),
-      next = new Map<Id<'note'>, BodySummary>();
+      bodies = this.bodies();
     const linked = new Map<string, Set<(typeof stages)[number]>>();
     for (const piece of vault.pipeline)
       if (piece.noteId) {
@@ -90,36 +115,40 @@ export class ExplorerStore {
         set.add(piece.stage);
         linked.set(piece.noteId, set);
       }
-    const rows = vault.notes.map((note) => {
-      let cached = this.cache.get(note.id);
-      if (!cached || cached.body !== note.markdown) {
-        const parsed = this.parser.parse(note.markdown);
-        const excerpt = [...parsed.plainText].slice(0, 160).join('');
-        cached = {
-          body: note.markdown,
-          excerpt: excerpt.length < parsed.plainText.length ? excerpt + '…' : excerpt,
-          seconds: parsed.spokenSeconds,
-          tags: parsed.tags,
-        };
-      }
-      next.set(note.id, cached);
+    return vault.notes.map((note) => {
+      const cached = bodies.get(note.id)!;
       return {
         note,
         excerpt: cached.excerpt,
-        seconds: cached.seconds,
-        tags: [...new Set([...note.tags, ...cached.tags].map(pathKey))],
+        seconds: cached.parsed.spokenSeconds,
+        tags: [...new Set([...note.tags, ...cached.parsed.tags].map(pathKey))],
         stages: stages.filter((stage) => linked.get(note.id)?.has(stage)),
       };
     });
-    this.cache = next;
-    return rows;
+  });
+  readonly rowById = computed(() => new Map(this.rows().map((row) => [row.note.id, row])));
+  readonly inspectedId = signal<Id<'note'> | null>(null);
+  readonly inspected = computed(() => {
+    const id = this.inspectedId();
+    return id ? this.rowById().get(id) : undefined;
   });
   readonly tree = computed(() => buildTree(this.snapshot(), this.rows()));
   readonly current = computed(() => this.tree().folders.get(this.selected()) ?? this.tree().root);
   readonly paths = computed(() => [...this.tree().folders.keys()].sort(compareName));
   readonly allTags = computed(() => [...new Set(this.rows().flatMap((row) => row.tags))].sort(compareName));
-  readonly filtering = computed(() => !!(this.query().trim() || this.tag()));
-  readonly filteredTree = computed(() => searchTree(this.tree().root, this.query(), this.tag()));
+  readonly hasFacets = computed(() => Object.values(this.facets()).some(Boolean));
+  readonly filtering = computed(() => !!(this.query().trim() || this.tag() || this.hasFacets()));
+  readonly filteredTree = computed(() => {
+    const filters = this.facets(),
+      insights = this.insights(),
+      pins = this.pins();
+    return searchTree(this.tree().root, this.query(), this.tag(), {
+      within: this.filtering() ? this.current().path : '',
+      accept: this.hasFacets()
+        ? (row) => matchesFacets(row, insights.get(row.note.id)!, pins, filters)
+        : undefined,
+    });
+  });
   readonly view = computed(() => this.snapshot().config.explorerView ?? 'bento');
   readonly sort = computed(() => this.snapshot().config.explorerSort ?? 'modified');
   readonly contents = computed(() =>
@@ -128,6 +157,45 @@ export class ExplorerStore {
       this.sort(),
     ),
   );
+  private readonly visible = computed(() => this.contents().map((row) => row.note.id));
+  readonly selection = linkedSignal<readonly Id<'note'>[], ReadonlySet<Id<'note'>>>({
+    source: this.visible,
+    computation: (visible, previous) => new Set(visible.filter((id) => previous?.value.has(id))),
+  });
+  private anchor: Id<'note'> | null = null;
+  toggleNote(id: Id<'note'>, range = false) {
+    const ordered = this.visible(),
+      index = ordered.indexOf(id);
+    if (index < 0) return;
+    const selected = new Set(this.selection()),
+      start = this.anchor ? ordered.indexOf(this.anchor) : -1;
+    if (range && start >= 0) {
+      for (const key of ordered.slice(Math.min(start, index), Math.max(start, index) + 1)) selected.add(key);
+    } else {
+      if (selected.has(id)) selected.delete(id);
+      else selected.add(id);
+      this.anchor = id;
+    }
+    this.selection.set(selected);
+  }
+  selectVisible() {
+    this.selection.set(new Set(this.visible()));
+    this.anchor = this.visible()[0] ?? null;
+  }
+  clearSelection() {
+    this.selection.set(new Set());
+    this.anchor = null;
+  }
+  async batch(action: BatchAction, ids: readonly Id<'note'>[], revision: number) {
+    const ok = await this.save((v) => {
+      const selected = this.selection();
+      if (ids.length !== selected.size || ids.some((id) => !selected.has(id)))
+        throw Error('La selección cambió. Revisa las notas visibles.');
+      return applyBatch(v, ids, action, this.parser);
+    }, revision);
+    if (ok) this.clearSelection();
+    return ok;
+  }
   readonly pinnedFolders = computed(() =>
     [...this.tree().folders.values()]
       .filter((node) => node.meta.pinned)
@@ -211,6 +279,13 @@ export class ExplorerStore {
   clearFilters() {
     this.query.set('');
     this.tag.set('');
+    this.facets.set(noFacets);
+  }
+  setFacet<Key extends keyof NoteFacets>(key: Key, value: NoteFacets[Key]) {
+    this.facets.update((current) => ({ ...current, [key]: value }));
+  }
+  inspect(id: Id<'note'>) {
+    if (this.rowById().has(id)) this.inspectedId.set(id);
   }
   hue(path: string): string {
     let dir = path;

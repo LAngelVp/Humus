@@ -1,7 +1,7 @@
 <a href="#main" class="skip-link">Saltar al contenido</a>
 <div class="reading-progress" aria-hidden="true" [style.transform]="'scaleX(' + scroll.progress() + ')' "></div>
 <header class="capsule">
-  <a class="brand" href="#main" aria-label="Crimson Vault, inicio"><img src="vault.svg" alt="" width="30" height="30"><span>Crimson <strong>Vault</strong></span></a>
+  <a class="brand" href="#main" aria-label="Humus Inspiration, inicio"><img src="vault.svg" alt="" width="30" height="30"><span>Humus <strong>Inspiration</strong></span></a>
   <nav class="desktop-nav" aria-label="Secciones">@for (id of store.visible(); track id) {
     <a [href]="'#' + id" [attr.aria-current]="active() === id ? 'location' : null" (click)="go(id,$event)">{{ info[id].nav }}</a>
   }</nav>
@@ -55,6 +55,6 @@
       <section class="empty-state"><cv-icon name="grid" [size]="32" /><h1>Tu espacio está vacío</h1><p>No hay secciones visibles.</p><button class="primary" (click)="settings($event)">Configurar espacio</button></section>
     }
   </div>
-  <footer><span><img src="vault.svg" width="20" height="20" alt=""> Crimson Vault</span><small>ESPACIO PERSONAL <b>/</b> V.01</small></footer>
+  <footer><span><img src="vault.svg" width="20" height="20" alt=""> Humus Inspiration</span><small>ESPACIO PERSONAL <b>/</b> V.01</small></footer>
 </main>
 <cv-settings />

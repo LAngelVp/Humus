@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { LucideCodeXml, LucideLink, LucideListChecks, LucideMessageSquare, LucidePaperclip, LucideQuote, LucideTable, LucideTags, LucideWorkflow } from '@lucide/angular';
 import { LucideArchive, LucideCamera, LucideChevronRight, LucideClapperboard, LucideEllipsis, LucideFileText, LucideFolder, LucideFolderInput, LucideFolderPlus, LucideLightbulb, LucideList, LucidePencil, LucidePin, LucidePinOff, LucideTrash, LucideVideo } from '@lucide/angular';
 import { LucideCloud, LucideCloudOff, LucideEye, LucideEyeOff, LucideRefreshCw, LucideTriangleAlert } from '@lucide/angular';
 import { LucideDynamicIcon, LucideActivity, LucideArrowDown, LucideArrowUp, LucideArrowUpRight, LucideBookOpen, LucideCheck, LucideChevronDown, LucideColumns3, LucideGem, LucideGripVertical, LucideImages, LucideLayoutDashboard, LucideLayoutGrid, LucideMenu, LucideMonitor, LucidePalette, LucidePlus, LucideSearch, LucideSettings2, LucideSlidersHorizontal, LucideTimer, LucideX, LucideZap } from '@lucide/angular';
 
 const icons = { hero: LucideLayoutDashboard, vault: LucideBookOpen, inspiration: LucideImages, resources: LucideZap,
+  outline:LucideBookOpen, tags:LucideTags, table: LucideTable, diagram: LucideWorkflow, task: LucideListChecks, quote: LucideQuote, callout: LucideMessageSquare, code: LucideCodeXml, wiki: LucideLink, attachment: LucidePaperclip,
   pipeline: LucideColumns3, mark: LucideGem, settings: LucideSettings2, organize: LucideSlidersHorizontal,
   down: LucideArrowDown, up: LucideArrowUp, external: LucideArrowUpRight, close: LucideX, drag: LucideGripVertical,
   menu: LucideMenu, chevron: LucideChevronDown, search: LucideSearch, timer: LucideTimer, plus: LucidePlus,

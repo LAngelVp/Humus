@@ -71,13 +71,20 @@ export function buildTree(vault: VaultSnapshot, rows: readonly NoteRow[]): Vault
   return { root, folders };
 }
 
-export function searchTree(root: FolderNode, term: string, tag: string): FolderNode {
+export function searchTree(
+  root: FolderNode,
+  term: string,
+  tag: string,
+  options: { within?: string; accept?: (row: NoteRow) => boolean } = {},
+): FolderNode {
   const query = pathKey(term.trim());
-  if (!query && !tag) return root;
+  if (!query && !tag && !options.accept && !options.within) return root;
   function visit(node: FolderNode, parentMatch: boolean): FolderNode | null {
     const matches = parentMatch || (!!query && !!node.path && pathKey(node.path).includes(query));
     const notes = node.notes.filter(
       (row) =>
+        (!options.within || inBranch(row.note.path, options.within)) &&
+        (!options.accept || options.accept(row)) &&
         (!tag || row.tags.includes(tag)) &&
         (!query ||
           matches ||
@@ -94,7 +101,10 @@ export function searchTree(root: FolderNode, term: string, tag: string): FolderN
     const children = node.children
       .map((child) => visit(child, matches))
       .filter((child): child is FolderNode => !!child);
-    return !node.path || notes.length || children.length || (matches && !tag)
+    return !node.path ||
+      notes.length ||
+      children.length ||
+      (matches && !tag && !options.accept && (!options.within || inBranch(node.path, options.within)))
       ? { ...node, children, notes }
       : null;
   }

@@ -68,12 +68,35 @@ export type Platform = InspirationLink['platform'];
 export type Stage = PipelineItem['stage'];
 export const stageNames:Record<Stage,string>={idea:'Idea',script:'Guion',recording:'Grabación',published:'Publicado'};
 export const catalogPath = 'hub-config.json';
+export const appName = 'Humus Inspiration';
+export const visibleHeroTitle = (title: string) => (title === 'Crimson Vault' ? appName : title);
 export function diskOf({ notes, ...rest }: VaultSnapshot): DiskCatalog {
   return { ...rest, noteIndex: notes.map(({ id,path }) => ({ id,path })).sort((left,right) => left.path.localeCompare(right.path)) };
 }
 export function emptyVault(): VaultSnapshot {
-  return { schemaVersion: 1, vaultId: uid<'vault'>(), config: { theme:'crimson', motion:'full', glassOpacity:.03, sections:sectionsFor(SECTION_ORDER), hero:{title:'Crimson Vault',subtitle:'Mi espacio de creación',weeklyFocus:'',animatedBackground:true},editorView:'split',inspirationView:'bento',calendarView:'month' }, collections:[],links:[],hooks:[],pipeline:[],notes:[],pomodoro:{ intervalId:uid<'interval'>(),period:'focus',clock:{status:'idle',remainingSeconds:1500},completedFocusIds:[] } };
+  return { schemaVersion: 1, vaultId: uid<'vault'>(), config: { theme:'crimson', motion:'full', glassOpacity:.03, sections:sectionsFor(SECTION_ORDER), hero:{title:appName,subtitle:'Mi espacio de creación',weeklyFocus:'',animatedBackground:true},editorView:'split',inspirationView:'bento',calendarView:'month' }, collections:[],links:[],hooks:[],pipeline:[],notes:[],pomodoro:{ intervalId:uid<'interval'>(),period:'focus',clock:{status:'idle',remainingSeconds:1500},completedFocusIds:[] } };
 }
 export function newNote(path: MarkdownPath, title: string, markdown = ''): Note {
   const time = now(); return {id:uid<'note'>(),path,title,markdown,frontmatterSource:null,tags:[],aliases:[],createdAt:time,updatedAt:time};
+}
+export function newPiece(
+  title: string,
+  stage: Stage,
+  position: number,
+  noteId: Id<'note'> | null = null,
+  time = now(),
+): PipelineItem {
+  return {
+    id: uid<'piece'>(),
+    title,
+    description: '',
+    stage,
+    position,
+    scheduledFor: null,
+    noteId,
+    inspirationId: null,
+    checklist: [],
+    createdAt: time,
+    updatedAt: time,
+  };
 }

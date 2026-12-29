@@ -1,9 +1,18 @@
 import { CdkDrag, CdkDragHandle, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  Injector,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { stageNames } from '../../core/models/vault';
+import { Id, stageNames } from '../../core/models/vault';
 import { duration, parentOf } from '../../core/services/markdown-parser.service';
 import { templates } from '../../core/services/notes.service';
 import { PageHead } from '../../shared/ui/feature-page';
@@ -13,6 +22,8 @@ import { ExplorerStore, folderIcon, OrganizeMode } from './explorer-store';
 import { ExplorerTree } from './explorer-tree';
 import { OrganizeDialog } from './organize-dialog';
 import { noteCount } from './folder-tree';
+import { ExplorerActions } from './explorer-actions';
+import { NoteInspector } from './note-inspector';
 
 @Component({
   imports: [
@@ -20,6 +31,8 @@ import { noteCount } from './folder-tree';
     RouterLink,
     IconComponent,
     ExplorerTree,
+    ExplorerActions,
+    NoteInspector,
     OrganizeDialog,
     CdkDropListGroup,
     CdkDropList,
@@ -49,6 +62,37 @@ export class Explorer {
   protected readonly templates = templates;
   private readonly date = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', year: 'numeric' });
   protected readonly noDrop = () => false;
+  private readonly inspector = viewChild(NoteInspector);
+  private readonly injector = inject(Injector);
+  private returnTo?: HTMLElement;
+  protected peek(id: Id<'note'>, trigger: HTMLElement) {
+    this.returnTo = trigger;
+    this.store.inspect(id);
+    afterNextRender(() => this.inspector()?.focus(), { injector: this.injector });
+  }
+  protected dismiss() {
+    this.store.inspectedId.set(null);
+    const trigger = this.returnTo;
+    afterNextRender(
+      () => {
+        (trigger?.isConnected ? trigger : document.getElementById('vault-search'))?.focus({
+          preventScroll: true,
+        });
+      },
+      { injector: this.injector },
+    );
+  }
+  protected check(event: MouseEvent, id: Id<'note'>) {
+    this.store.toggleNote(id, event.shiftKey);
+    (event.currentTarget as HTMLInputElement).checked = this.store.selection().has(id);
+  }
+  protected cardClick(event: MouseEvent, id: Id<'note'>, trigger: HTMLElement) {
+    if ((event.target as Element).closest('button,a,input,label,.grip')) return;
+    if (event.ctrlKey || event.metaKey || event.shiftKey) {
+      event.preventDefault();
+      this.store.toggleNote(id, event.shiftKey);
+    } else this.peek(id, trigger);
+  }
   protected modified(instant: string) {
     return this.date.format(Date.parse(instant));
   }

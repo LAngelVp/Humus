@@ -5,8 +5,8 @@
       <small class="eyebrow"><i></i> ARCHIVO / 01</small>
       <h1>Bóveda de ideas</h1>
       <p>
-        {{noteCount(store.rows().length)}} <span>·</span> {{store.paths().length-1}}
-        {{store.paths().length===2?'carpeta':'carpetas'}}
+        {{ noteCount(store.rows().length) }} <span>·</span> {{ store.paths().length - 1 }}
+        {{ store.paths().length === 2 ? 'carpeta' : 'carpetas' }}
       </p>
     </div>
     <img class="archive-print" src="prints/vault.png" alt="" width="520" height="208" /><a
@@ -17,53 +17,64 @@
       ><cv-icon name="grid" [size]="16" /><span>Ver grafo</span></a
     >
   </header>
-  <details class="pinned" [open]="store.pinCount()>0">
+  <details class="pinned" [open]="store.pinCount() > 0">
     <summary>
-      <cv-icon name="pin" [size]="15" /> Fijados <small>{{store.pinCount()}}</small
-      ><cv-icon name="chevron" [size]="14" />
+      <cv-icon name="pin" [size]="15" /> Fijados <small>{{ store.pinCount() }}</small><cv-icon
+        name="chevron"
+        [size]="14"
+      />
     </summary>
     <div class="pin-strip">
-      @for(node of store.pinnedFolders();track node.path){<button
-        type="button"
-        [attr.aria-label]="'Ir a carpeta fijada: '+node.path"
-        [title]="node.path"
-        (click)="store.select(node.path)"
-      >
-        <cv-icon
-          [name]="icon(node.meta.icon)"
-          [style.color]="node.meta.color"
-          [size]="15"
-        />{{node.name}}</button
-      >} @for(row of store.pinnedNotes();track row.note.id){<a
-        [routerLink]="['/notas',row.note.id]"
-        [attr.aria-label]="'Abrir nota fijada: '+row.note.title"
-        [title]="row.note.path"
-        ><cv-icon name="file" [size]="15" />{{row.note.title}}</a
-      >} @if(!store.pinnedFolders().length&&!store.pinnedNotes().length){<span class="muted"
-        >Sin fijados.</span
-      >}
+      @for (node of store.pinnedFolders(); track node.path) {
+        <button
+          type="button"
+          [attr.aria-label]="'Ir a carpeta fijada: ' + node.path"
+          [title]="node.path"
+          (click)="store.select(node.path)"
+        >
+          <cv-icon [name]="icon(node.meta.icon)" [style.color]="node.meta.color" [size]="15" />{{ node.name }}
+        </button>
+      }
+      @for (row of store.pinnedNotes(); track row.note.id) {
+        <a
+          [routerLink]="['/notas', row.note.id]"
+          [attr.aria-label]="'Abrir nota fijada: ' + row.note.title"
+          [title]="row.note.path"
+          ><cv-icon name="file" [size]="15" />{{ row.note.title }}</a
+        >
+      }
+      @if (!store.pinnedFolders().length && !store.pinnedNotes().length) {
+        <span class="muted">Sin fijados.</span>
+      }
     </div>
   </details>
-  <div class="explorer-layout" cdkDropListGroup>
+  <div class="explorer-layout" [class.inspecting]="!!store.inspected()" cdkDropListGroup>
     <aside aria-label="Explorar carpetas">
       <div class="side-head">
         <h2>Explorador</h2>
-        @if(narrow().matches){<button
-          class="tree-toggle"
-          type="button"
-          aria-controls="vault-tree"
-          [attr.aria-expanded]="treeVisible()"
-          [disabled]="store.filtering()"
-          (click)="mobileTree.set(!mobileTree())"
-        >
-          <cv-icon [name]="treeVisible()?'chevron':'next'" [size]="14" />{{treeVisible()?'Ocultar
-          árbol':'Mostrar árbol'}}</button
-        >}<button
+        @if (narrow().matches) {
+          <button
+            class="tree-toggle"
+            type="button"
+            aria-controls="vault-tree"
+            [attr.aria-expanded]="treeVisible()"
+            [disabled]="store.filtering()"
+            (click)="mobileTree.set(!mobileTree())"
+          >
+            <cv-icon [name]="treeVisible() ? 'chevron' : 'next'" [size]="14" />{{
+              treeVisible()
+                ? 'Ocultar
+          árbol'
+                : 'Mostrar árbol'
+            }}
+          </button>
+        }
+        <button
           class="icon-btn"
           type="button"
           title="Crear subcarpeta"
-          [attr.aria-label]="'Crear subcarpeta en '+(store.current().path||'Bóveda')"
-          (click)="organize($event,{kind:'folder',path:store.current().path},'newFolder')"
+          [attr.aria-label]="'Crear subcarpeta en ' + (store.current().path || 'Bóveda')"
+          (click)="organize($event, { kind: 'folder', path: store.current().path }, 'newFolder')"
         >
           <cv-icon name="folder-plus" />
         </button>
@@ -87,43 +98,47 @@
         <nav aria-label="Ruta de la bóveda">
           <button
             type="button"
-            [attr.aria-current]="store.current().path?'false':'location'"
+            [attr.aria-current]="store.current().path ? 'false' : 'location'"
             (click)="store.select('')"
           >
-            Bóveda</button
-          >@for(crumb of store.crumbs();track crumb.path;let last=$last){<cv-icon
-            name="next"
-            [size]="13"
-          /><button
-            type="button"
-            [attr.aria-current]="last?'location':null"
-            (click)="store.select(crumb.path)"
-          >
-            {{crumb.name}}</button
-          >}
+            Bóveda
+          </button>
+          @for (crumb of store.crumbs(); track crumb.path; let last = $last) {
+            <cv-icon name="next" [size]="13" /><button
+              type="button"
+              [attr.aria-current]="last ? 'location' : null"
+              (click)="store.select(crumb.path)"
+            >
+              {{ crumb.name }}
+            </button>
+          }
         </nav>
         <button type="button" class="primary" [disabled]="store.busy()" (click)="store.newNote()">
           <cv-icon name="plus" [size]="16" />Nueva nota aquí
         </button>
       </div>
       <div class="scope-title">
-        <h2>{{store.current().name}}</h2>
-        <small>{{noteCount(store.contents().length)}}</small>
+        <h2>{{ store.current().name }}</h2>
+        <small>{{ noteCount(store.contents().length) }}</small>
       </div>
-      @if(!store.filtering()&&store.current().children.length&&(!narrow().matches||!store.contents().length)){
-      <div class="child-folders">
-        @for(node of store.current().children;track node.path){<button
-          type="button"
-          [attr.aria-label]="'Ir a '+node.path+' · '+noteCount(node.total)"
-          (click)="store.select(node.path)"
-        >
-          <cv-icon
-            [name]="icon(node.meta.icon)"
-            [style.color]="store.hue(node.path)"
-            [size]="15"
-          />{{node.name}}<small>&nbsp;·&nbsp;{{node.total}}</small></button
-        >}
-      </div>
+      @if (
+        !store.filtering() &&
+        store.current().children.length &&
+        (!narrow().matches || !store.contents().length)
+      ) {
+        <div class="child-folders">
+          @for (node of store.current().children; track node.path) {
+            <button
+              type="button"
+              [attr.aria-label]="'Ir a ' + node.path + ' · ' + noteCount(node.total)"
+              (click)="store.select(node.path)"
+            >
+              <cv-icon [name]="icon(node.meta.icon)" [style.color]="store.hue(node.path)" [size]="15" />{{
+                node.name
+              }}<small>&nbsp;·&nbsp;{{ node.total }}</small>
+            </button>
+          }
+        </div>
       }
       <div class="content-tools">
         <div class="segmented" aria-label="Vista del contenido">
@@ -131,131 +146,178 @@
             type="button"
             title="Vista Bento"
             aria-label="Vista Bento"
-            [attr.aria-pressed]="store.view()==='bento'"
-            (click)="store.preference({explorerView:'bento'})"
+            [attr.aria-pressed]="store.view() === 'bento'"
+            (click)="store.preference({ explorerView: 'bento' })"
           >
             <cv-icon name="grid" [size]="16" /> Bento</button
           ><button
             type="button"
             title="Lista compacta"
             aria-label="Lista compacta"
-            [attr.aria-pressed]="store.view()==='list'"
-            (click)="store.preference({explorerView:'list'})"
+            [attr.aria-pressed]="store.view() === 'list'"
+            (click)="store.preference({ explorerView: 'list' })"
           >
             <cv-icon name="list" [size]="16" /> Lista
           </button>
         </div>
         <label
           >Ordenar<select #sort (change)="order(sort.value)">
-            <option value="modified" [selected]="store.sort()==='modified'">Modificación</option>
-            <option value="title" [selected]="store.sort()==='title'">Título</option>
-            <option value="spoken" [selected]="store.sort()==='spoken'">Tiempo hablado</option>
+            <option value="modified" [selected]="store.sort() === 'modified'">Modificación</option>
+            <option value="title" [selected]="store.sort() === 'title'">Título</option>
+            <option value="spoken" [selected]="store.sort() === 'spoken'">Tiempo hablado</option>
           </select></label
         >
         <label
           >Etiqueta<select #tag (change)="store.tag.set(tag.value)">
             <option value="" [selected]="!store.tag()">Todas</option>
-            @for(label of store.allTags();track label){
-            <option [value]="label" [selected]="label===store.tag()">#{{label}}</option>
+            @for (label of store.allTags(); track label) {
+              <option [value]="label" [selected]="label === store.tag()">#{{ label }}</option>
             }
           </select></label
         >
-        <details #presets class="templates" (keydown.escape)="presets.open=false">
+        <details #presets class="templates" (keydown.escape)="presets.open = false">
           <summary>Plantillas <cv-icon name="chevron" [size]="13" /></summary>
           <div>
-            @for(template of templates;track template.label){<button
-              type="button"
-              (click)="presets.open=false;store.newNote(store.current().path,template)"
-            >
-              {{template.label}}</button
-            >}
+            @for (template of templates; track template.label) {
+              <button
+                type="button"
+                (click)="presets.open = false; store.newNote(store.current().path, template)"
+              >
+                {{ template.label }}
+              </button>
+            }
           </div>
         </details>
       </div>
-      @if(store.contents().length){
-      <ul
-        class="note-collection"
-        [class.bento]="store.view()==='bento'"
-        [class.compact]="store.view()==='list'"
-        aria-label="Notas de la carpeta"
-        cdkDropList
-        cdkDropListSortingDisabled
-        [cdkDropListEnterPredicate]="noDrop"
-      >
-        @for(row of store.contents();track row.note.id){
-        <li
-          class="note-tile"
-          cdkDrag
-          [cdkDragData]="{kind:'note',id:row.note.id}"
-          [cdkDragDisabled]="store.busy()"
-          (contextmenu)="organize($event,{kind:'note',id:row.note.id})"
-          [attr.data-note-id]="row.note.id"
-          [style.--ink]="store.hue(parent(row.note.path))"
+      <cv-explorer-actions />
+      @if (store.contents().length) {
+        <ul
+          class="note-collection"
+          [class.bento]="store.view() === 'bento'"
+          [class.compact]="store.view() === 'list'"
+          aria-label="Notas de la carpeta"
+          cdkDropList
+          cdkDropListSortingDisabled
+          [cdkDropListEnterPredicate]="noDrop"
         >
-          <div class="note-head">
-            <small [title]="row.note.path"
-              ><cv-icon
-                [name]="icon(store.tree().folders.get(parent(row.note.path))?.meta?.icon)"
-                [style.color]="'var(--ink)'"
-                [size]="14"
-              />{{parent(row.note.path)||'Bóveda'}}</small
+          @for (row of store.contents(); track row.note.id) {
+            <li
+              class="note-tile"
+              cdkDrag
+              [cdkDragData]="{ kind: 'note', id: row.note.id }"
+              [cdkDragDisabled]="store.busy()"
+              (contextmenu)="organize($event, { kind: 'note', id: row.note.id })"
+              [attr.data-note-id]="row.note.id"
+              [class.note-selected]="store.selection().has(row.note.id)"
+              [class.note-inspected]="store.inspected()?.note?.id === row.note.id"
+              (click)="cardClick($event, row.note.id, peekButton)"
+              [style.--ink]="store.hue(parent(row.note.path))"
             >
-            <span class="grip" cdkDragHandle [title]="'Arrastrar '+row.note.title"
-              ><cv-icon name="drag" [size]="15"
-            /></span>
-            <button
-              type="button"
-              class="note-tool"
-              [attr.aria-label]="(store.isPinned({kind:'note',id:row.note.id})?'Desfijar ':'Fijar ')+row.note.title"
-              [attr.aria-pressed]="store.isPinned({kind:'note',id:row.note.id})"
-              title="Fijar o desfijar nota"
-              (click)="store.pin({kind:'note',id:row.note.id})"
-            >
-              <cv-icon name="pin" [size]="15" />
-            </button>
-            <button
-              type="button"
-              class="note-tool"
-              [attr.aria-label]="'Organizar nota '+row.note.title"
-              title="Organizar nota"
-              (click)="organize($event,{kind:'note',id:row.note.id})"
-            >
-              <cv-icon name="more" [size]="17" />
-            </button>
-          </div>
-          <div class="note-main">
-            <h3><a [routerLink]="['/notas',row.note.id]">{{row.note.title}}</a></h3>
-            @if(store.view()==='bento'){
-            <p>{{row.excerpt||'Sin contenido.'}}</p>
+              <div class="note-head">
+                <label class="tile-check"
+                  ><input
+                    type="checkbox"
+                    [attr.aria-label]="'Seleccionar ' + row.note.title"
+                    [checked]="store.selection().has(row.note.id)"
+                    (click)="check($event, row.note.id)"
+                /></label>
+                <small [title]="row.note.path"
+                  ><cv-icon
+                    [name]="icon(store.tree().folders.get(parent(row.note.path))?.meta?.icon)"
+                    [style.color]="'var(--ink)'"
+                    [size]="14"
+                  />{{ parent(row.note.path) || 'Bóveda' }}</small
+                >
+                <span class="grip" cdkDragHandle [title]="'Arrastrar ' + row.note.title"
+                  ><cv-icon name="drag" [size]="15"
+                /></span>
+                <button
+                  #peekButton
+                  type="button"
+                  class="note-tool inspect-tool"
+                  [attr.aria-label]="'Inspeccionar ' + row.note.title"
+                  title="Vista rápida"
+                  [attr.aria-expanded]="store.inspected()?.note?.id === row.note.id"
+                  (click)="peek(row.note.id, peekButton)"
+                >
+                  <cv-icon name="reveal" [size]="16" />
+                </button>
+                <button
+                  type="button"
+                  class="note-tool"
+                  [attr.aria-label]="
+                    (store.isPinned({ kind: 'note', id: row.note.id }) ? 'Desfijar ' : 'Fijar ') +
+                    row.note.title
+                  "
+                  [attr.aria-pressed]="store.isPinned({ kind: 'note', id: row.note.id })"
+                  title="Fijar o desfijar nota"
+                  (click)="store.pin({ kind: 'note', id: row.note.id })"
+                >
+                  <cv-icon name="pin" [size]="15" />
+                </button>
+                <button
+                  type="button"
+                  class="note-tool"
+                  [attr.aria-label]="'Organizar nota ' + row.note.title"
+                  title="Organizar nota"
+                  (click)="organize($event, { kind: 'note', id: row.note.id })"
+                >
+                  <cv-icon name="more" [size]="17" />
+                </button>
+              </div>
+              <div class="note-main">
+                <h3>
+                  <a [routerLink]="['/notas', row.note.id]">{{ row.note.title }}</a>
+                </h3>
+                @if (store.view() === 'bento') {
+                  <p>{{ row.excerpt || 'Sin contenido.' }}</p>
+                }
+              </div>
+              <div class="classifiers">
+                @for (label of row.tags; track label) {
+                  <span>#{{ label }}</span>
+                }
+                @for (stage of row.stages; track stage) {
+                  <span class="stage" [attr.data-stage]="stage">{{ stages[stage] }}</span>
+                }
+                @if (store.insights().get(row.note.id); as info) {
+                  @if (info.orphan) {
+                    <span class="note-health" title="Sin conexiones con otras notas">Huérfana</span>
+                  }
+                  @if (info.broken) {
+                    <span class="note-health broken"
+                      ><cv-icon name="warning" [size]="12" />{{ info.broken }}
+                      {{ info.broken === 1 ? 'enlace roto' : 'enlaces rotos' }}</span
+                    >
+                  }
+                }
+              </div>
+              <div class="note-foot">
+                <time [attr.datetime]="row.note.updatedAt">{{ modified(row.note.updatedAt) }}</time><span
+                  title="Tiempo hablado estimado"
+                  ><cv-icon name="timer" [size]="13" />{{ time(row.seconds) }} de voz</span
+                >
+              </div>
+            </li>
+          }
+        </ul>
+      } @else {
+        <div class="vault-empty">
+          <img src="prints/vault.png" alt="" width="520" height="208" />
+          <div>
+            <cv-icon name="file" [size]="24" />
+            <h3>{{ store.filtering() ? 'Sin coincidencias' : 'Todavía no hay notas' }}</h3>
+            @if (store.filtering()) {
+              <button class="secondary" (click)="store.clearFilters()">Limpiar filtros</button>
             }
           </div>
-          <div class="classifiers">
-            @for(label of row.tags;track label){<span>#{{label}}</span>}@for(stage of row.stages;track
-            stage){<span class="stage" [attr.data-stage]="stage">{{stages[stage]}}</span>}
-          </div>
-          <div class="note-foot">
-            <time [attr.datetime]="row.note.updatedAt">{{modified(row.note.updatedAt)}}</time
-            ><span title="Tiempo hablado estimado"
-              ><cv-icon name="timer" [size]="13" />{{time(row.seconds)}} de voz</span
-            >
-          </div>
-        </li>
-        }
-      </ul>
-      }@else{
-      <div class="vault-empty">
-        <img src="prints/vault.png" alt="" width="520" height="208" />
-        <div>
-          <cv-icon name="file" [size]="24" />
-          <h3>{{store.filtering()?'Sin coincidencias':'Todavía no hay notas'}}</h3>
-          @if(store.filtering()){<button class="secondary" (click)="store.clearFilters()">
-            Limpiar filtros</button
-          >}
         </div>
-      </div>
       }
-      <p class="operation-state" role="status">{{store.busy()?'Guardando cambios…':store.notice()}}</p>
+      <p class="operation-state" role="status">{{ store.busy() ? 'Guardando cambios…' : store.notice() }}</p>
     </section>
+    @if (store.inspected()) {
+      <cv-note-inspector (dismissed)="dismiss()" />
+    }
   </div>
   <cv-organize-dialog />
 </main>
