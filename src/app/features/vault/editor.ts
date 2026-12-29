@@ -46,7 +46,17 @@ import { MarkdownTools } from './markdown-tools';
 import { VisualEditor, type VisualEdit } from './visual-editor';
 
 @Component({
-  imports: [PageHead, RouterLink, Reader, MarkdownTools, MarkdownPreview, IconComponent, VisualEditor,NoteHistory,CreatorPanel],
+  imports: [
+    PageHead,
+    RouterLink,
+    Reader,
+    MarkdownTools,
+    MarkdownPreview,
+    IconComponent,
+    VisualEditor,
+    NoteHistory,
+    CreatorPanel,
+  ],
   providers: [DiagramRenderer],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './editor.html',
@@ -65,15 +75,49 @@ export class Editor {
   protected readonly title = signal('');
   protected readonly tags = signal('');
   protected readonly dirty = signal(false);
+  protected readonly closingAfterSave = signal(false);
+  protected readonly writing = signal(false);
+  protected readonly saveNotice = signal('');
+  private readonly lifetime = inject(DestroyRef);
+  private editNumber = 0;
   protected readonly message = signal('');
   protected readonly choices = signal<readonly Id<'note'>[]>([]);
   protected readonly mode = computed(() => this.sync.snapshot().config.editorView);
   protected readonly visual = signal(false);
-  protected readonly prepareTools=()=>this.flush();
-  protected readonly history=signal<{note:Note;revision:number}|null>(null);
-  protected async openHistory(){if(!await this.flush())return;const note=this.note();if(note)this.history.set({note,revision:this.sync.state().revision});}
-  protected transfer(event:ClipboardEvent|DragEvent){const files='clipboardData' in event?event.clipboardData?.files:event.dataTransfer?.files;if(files?.length){event.preventDefault();void this.insertImage(files[0]);}}
-  protected async insertImage(file:File|undefined){const area=this.content()?.nativeElement,note=this.note();if(!area||!note||!file)return;const saved={id:note.id,path:note.path,source:this.body(),range:{start:area.selectionStart,end:area.selectionEnd}};try{const img=await this.sync.stageImage(file);if(!area.isConnected)return;const markdown=`![${img.label}](${imageHref(img.path,note.path)})`;this.insertion=saved;this.applyBlock({markdown,block:false,focus:{start:markdown.length,end:markdown.length}});}catch(error){this.blockNotice.set(error instanceof Error?error.message:'No se pudo guardar la imagen.');}}
+  protected readonly prepareTools = () => this.flush();
+  protected readonly history = signal<{ note: Note; revision: number } | null>(null);
+  protected async openHistory() {
+    if (!(await this.flush())) return;
+    const note = this.note();
+    if (note) this.history.set({ note, revision: this.sync.state().revision });
+  }
+  protected transfer(event: ClipboardEvent | DragEvent) {
+    const files = 'clipboardData' in event ? event.clipboardData?.files : event.dataTransfer?.files;
+    if (files?.length) {
+      event.preventDefault();
+      void this.insertImage(files[0]);
+    }
+  }
+  protected async insertImage(file: File | undefined) {
+    const area = this.content()?.nativeElement,
+      note = this.note();
+    if (!area || !note || !file) return;
+    const saved = {
+      id: note.id,
+      path: note.path,
+      source: this.body(),
+      range: { start: area.selectionStart, end: area.selectionEnd },
+    };
+    try {
+      const img = await this.sync.stageImage(file);
+      if (!area.isConnected) return;
+      const markdown = `![${img.label}](${imageHref(img.path, note.path)})`;
+      this.insertion = saved;
+      this.applyBlock({ markdown, block: false, focus: { start: markdown.length, end: markdown.length } });
+    } catch (error) {
+      this.blockNotice.set(error instanceof Error ? error.message : 'No se pudo guardar la imagen.');
+    }
+  }
   protected readonly views = [
     ['editor', 'Editor'],
     ['split', 'Dividido'],
@@ -107,7 +151,10 @@ export class Editor {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
   }
   private load(note: Note, rev: number) {
-    if (this.original?.id !== note.id) this.blockNotice.set('');
+    if (this.original?.id !== note.id) {
+      this.blockNotice.set('');
+      this.saveNotice.set('');
+    }
     this.original = note;
     this.revision = rev;
     this.body.set(note.markdown);
@@ -116,6 +163,8 @@ export class Editor {
     this.dirty.set(false);
   }
   protected change(field: 'body' | 'title' | 'tags', value: string) {
+    this.editNumber++;
+    this.saveNotice.set('');
     this[field].set(value);
     this.dirty.set(true);
     this.message.set('');
@@ -192,6 +241,41 @@ export class Editor {
     area.focus({ preventScroll: true });
     area.setSelectionRange(edit.start, edit.end);
   }
+  protected async saveAndClose() {
+    const note = this.note();
+    if (!note || this.closingAfterSave()) return;
+    const editNumber = this.editNumber,
+      vaultId = this.sync.snapshot().vaultId;
+    const hadEdits = this.dirty() || !!this.saving;
+    this.closingAfterSave.set(true);
+    this.saveNotice.set('');
+    try {
+      if (!(await this.flush())) return;
+      const retry = !hadEdits ? await this.sync.confirmDestination() : null;
+      if ((retry && !retry.ok) || !this.sync.destinationConfirmed()) {
+        this.saveNotice.set(
+          `No se confirmó el guardado en el destino. ${this.sync.label()}. Puedes reintentar sin salir.`,
+        );
+        return;
+      }
+      if (this.lifetime.destroyed || this.note()?.id !== note.id || this.sync.snapshot().vaultId !== vaultId)
+        return;
+      if (this.dirty() || this.editNumber !== editNumber) {
+        this.saveNotice.set('Hay cambios posteriores al guardado. Vuelve a guardar para salir.');
+        return;
+      }
+      await this.router.navigate(['/boveda'], {
+        queryParams: { carpeta: parentOf(this.note()!.path) },
+        info: { savedNoteId: note.id },
+      });
+    } catch {
+      this.saveNotice.set(
+        'No se pudo completar la acción. Revisa el estado de sincronización antes de salir.',
+      );
+    } finally {
+      this.closingAfterSave.set(false);
+    }
+  }
   async flush(): Promise<boolean> {
     clearTimeout(this.timer);
     if (this.saving) {
@@ -230,12 +314,24 @@ export class Editor {
         title !== original.title ? [...new Set([...original.aliases, original.title])] : original.aliases,
       updatedAt: now(),
     };
+    this.writing.set(true);
     this.saving = (async () => {
       const result = await this.sync.save(
         { ...current, notes: current.notes.map((item) => (item.id === original.id ? persisted : item)) },
         revision,
       );
       if (!result.ok) {
+        const applied = this.sync.snapshot().notes.find((item) => item.id === original.id);
+        if (
+          result.error.code !== 'stale-revision' &&
+          this.sync.snapshot().vaultId === current.vaultId &&
+          this.sync.state().revision === revision + 1 &&
+          applied &&
+          JSON.stringify(applied) === JSON.stringify(persisted)
+        ) {
+          this.original = applied;
+          this.revision = revision + 1;
+        }
         this.message.set(
           result.error.code === 'stale-revision'
             ? 'La nota cambió. Revisa antes de reemplazar.'
@@ -252,6 +348,7 @@ export class Editor {
       return await this.saving;
     } finally {
       this.saving = undefined;
+      this.writing.set(false);
     }
   }
   protected async rebase() {

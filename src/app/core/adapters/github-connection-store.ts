@@ -1,34 +1,77 @@
 import { Injectable } from '@angular/core';
 import { z } from 'zod';
-import { githubConfig, GitHubSyncConfig } from '../models/github-sync';
+import { destinationKey, githubConfig, githubProfile, GitHubSyncConfig } from '../models/github-sync';
 
 export const GITHUB_KEY = 'crimson-vault:github:v1';
 const link = z.strictObject({ config: githubConfig, vaultId: z.uuid() });
+const profile = z.strictObject({ config: githubProfile, vaultId: z.uuid() });
+export const GITHUB_PROFILE_KEY = 'crimson-vault:github-form:v1';
 
 @Injectable({ providedIn: 'root' })
 export class GitHubConnectionStore {
-  read(): { config: GitHubSyncConfig; vaultId: string } | null {
-    for (const remember of [false, true]) {
-      const raw = (remember ? localStorage : sessionStorage).getItem(GITHUB_KEY);
-      if (!raw) continue;
-      const value = link.parse(JSON.parse(raw));
-      if (value.config.rememberToken === remember && value.config.branch) return value;
+  private records<Schema extends z.ZodType>(key: string, schema: Schema) {
+    const records: { remember: boolean; value: z.output<Schema> }[] = [];
+    for (const remember of [true, false]) {
+      try {
+        const raw = (remember ? localStorage : sessionStorage).getItem(key);
+        if (!raw) continue;
+        const result = schema.safeParse(JSON.parse(raw));
+        if (result.success) records.push({ remember, value: result.data });
+      } catch {
+        continue;
+      }
     }
-    return null;
+    return records;
   }
-  save(config: GitHubSyncConfig, vaultId: string): void {
-    const { rememberToken } = config;
-    const data = JSON.stringify({ config, vaultId });
-    if (rememberToken) {
-      localStorage.setItem(GITHUB_KEY, data);
-      sessionStorage.removeItem(GITHUB_KEY);
+  candidates() {
+    return this.records(GITHUB_KEY, link)
+      .filter(({ remember, value }) => value.config.rememberToken === remember && value.config.branch)
+      .map(({ value }) => value);
+  }
+  read(vaultId?: string, target?: string) {
+    return (
+      this.candidates().find(
+        (record) =>
+          (!vaultId || record.vaultId === vaultId) && (!target || target === destinationKey(record.config)),
+      ) ?? null
+    );
+  }
+  form(vaultId: string): GitHubSyncConfig | null {
+    const saved = this.records(GITHUB_PROFILE_KEY, profile).find(
+      ({ value, remember }) => value.vaultId === vaultId && value.config.rememberToken === remember,
+    );
+    const config = saved?.value.config ?? this.read(vaultId)?.config;
+    return config ? { ...config, token: '' } : null;
+  }
+  private write(key: string, data: string, remember: boolean) {
+    if (remember) {
+      localStorage.setItem(key, data);
+      sessionStorage.removeItem(key);
     } else {
-      localStorage.removeItem(GITHUB_KEY);
-      sessionStorage.setItem(GITHUB_KEY, data);
+      localStorage.removeItem(key);
+      sessionStorage.setItem(key, data);
     }
   }
-  clear(): void {
+  saveProfile(config: GitHubSyncConfig, vaultId: string) {
+    const { owner, repo, branch, basePath, rememberToken } = githubConfig.parse(config);
+    this.write(
+      GITHUB_PROFILE_KEY,
+      JSON.stringify(profile.parse({ config: { owner, repo, branch, basePath, rememberToken }, vaultId })),
+      rememberToken,
+    );
+  }
+  forgetProfile() {
+    sessionStorage.removeItem(GITHUB_PROFILE_KEY);
+    localStorage.removeItem(GITHUB_PROFILE_KEY);
+  }
+  clear() {
     sessionStorage.removeItem(GITHUB_KEY);
     localStorage.removeItem(GITHUB_KEY);
+    this.forgetProfile();
+  }
+  save(config: GitHubSyncConfig, vaultId: string): void {
+    const record = link.parse({ config, vaultId });
+    this.write(GITHUB_KEY, JSON.stringify(record), config.rememberToken);
+    this.forgetProfile();
   }
 }

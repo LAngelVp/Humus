@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, Page, test } from '@playwright/test';
 import { GitHubRepository, sandboxConfig } from '../testing/github-repository';
 import {transferPng} from '../testing/image-transfer';
+import {saveAndReopen} from '../testing/note-navigation';
 
 test.use({ serviceWorkers: 'block' });
 const secretKey = 'crimson-vault:github:v1',
@@ -61,6 +62,162 @@ async function form(page: Page, basePath = '', remember = true, repository = san
   if (!remember) await cloud.getByRole('checkbox', { name: 'Recordar en este navegador' }).uncheck();
   return cloud;
 }
+
+test('guardar muestra progreso, espera el Markdown confirmado y vuelve a su carpeta', async ({ page }) => {
+  const repo = new GitHubRepository(true, 'archivo-de-prueba'),
+    path = 'Guiones/Serie/Prueba.md',
+    id = randomUUID();
+  repo.put(path, `---\ncv-id: ${id}\ntitle: Prueba\nexterno: azul # conservar\n---\nOriginal`);
+  await intercept(page, repo);
+  await page.goto('/');
+  const cloud = await form(page, '', true, repo.repository);
+  await cloud.getByRole('button', { name: 'Conectar y sincronizar' }).click();
+  await cloud.getByRole('button', { name: 'Confirmar sincronización' }).click();
+  await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');
+  await page.keyboard.press('Escape');
+  await page.goto('/notas/' + id);
+  const body = page.getByLabel('Markdown de la nota'),
+    save = page.getByRole('button', { name: 'Guardar nota', exact: true });
+  await expect(body).toHaveValue('Original');
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const matcher = (url: URL) => decodeURIComponent(url.pathname).endsWith('/contents/' + path);
+  await page.route(matcher, async (route) => {
+    if (route.request().method() === 'PUT') await held;
+    await route.fallback();
+  });
+  repo.writes.length = 0;
+  try {
+    await body.fill('## Confirmado\n\n`[[Literal]]`');
+    await save.click();
+    const pending = page.getByRole('button', { name: 'Guardando…', exact: true });
+    await expect(pending).toBeDisabled();
+    await expect(pending).toHaveAttribute('aria-busy', 'true');
+    const spinner = pending.locator('.action-spinner');
+    await expect(spinner).toBeVisible();
+    await expect(spinner).toHaveCSS('animation-name', 'action-spin');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(spinner).toHaveCSS('animation-name', 'none');
+    await expect(page).toHaveURL(new RegExp('/notas/' + id + '$'));
+    expect(repo.files.get(path)!.text).toContain('Original');
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('heading', { name: 'Bóveda de ideas' })).toBeVisible();
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Ruta de la bóveda' })
+      .getByRole('button', { name: 'Serie', exact: true }),
+  ).toHaveAttribute('aria-current', 'location');
+  await expect(page.getByRole('status').filter({ hasText: 'Nota guardada: Prueba.' })).toBeVisible();
+  expect(repo.writes.filter((write) => write.path === path)).toHaveLength(1);
+  const raw = repo.files.get(path)!.text;
+  expect(raw).toContain('externo: azul # conservar');
+  expect(raw).toContain(id);
+  expect(raw.endsWith('## Confirmado\n\n`[[Literal]]`')).toBe(true);
+  await page.unroute(matcher);
+  await page
+    .getByRole('list', { name: 'Notas de la carpeta' })
+    .getByRole('link', { name: 'Prueba', exact: true })
+    .click();
+  await expect(body).toHaveValue('## Confirmado\n\n`[[Literal]]`');
+  let releaseNext!: () => void;
+  const heldAgain = new Promise<void>((resolve) => {
+    releaseNext = resolve;
+  });
+  await page.route(matcher, async (route) => {
+    if (route.request().method() === 'PUT') await heldAgain;
+    await route.fallback();
+  });
+  try {
+    await body.fill('Primera edición');
+    await save.click();
+    await expect(page.getByRole('button', { name: 'Guardando…', exact: true })).toBeDisabled();
+    await body.fill('Segunda edición durante el guardado');
+  } finally {
+    releaseNext();
+  }
+  await expect(page.getByRole('alert')).toContainText('Hay cambios posteriores');
+  await expect(page).toHaveURL(new RegExp('/notas/' + id + '$'));
+  await expect.poll(() => repo.files.get(path)!.text).toContain('Segunda edición durante el guardado');
+  await expect(body).toHaveValue('Segunda edición durante el guardado');
+  await save.click();
+  await expect(page).toHaveURL((url) => url.pathname === '/boveda');
+  await page
+    .getByRole('list', { name: 'Notas de la carpeta' })
+    .getByRole('link', { name: 'Prueba', exact: true })
+    .click();
+  await expect(body).toHaveValue('Segunda edición durante el guardado');
+  repo.offline = true;
+  await body.fill('Última versión sin red');
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('No se confirmó el guardado en el destino');
+  await expect(page).toHaveURL(new RegExp('/notas/' + id + '$'));
+  expect(repo.files.get(path)!.text).not.toContain('Última versión sin red');
+  repo.offline = false;
+  await save.click();
+  await expect(page).toHaveURL((url) => url.pathname === '/boveda');
+  expect(repo.files.get(path)!.text.endsWith('Última versión sin red')).toBe(true);
+});
+
+test('el navegador recuerda el destino probado sin token y reanuda solo la conexión confirmada con consentimiento', async ({
+  page,
+  context,
+}) => {
+  const repo = new GitHubRepository(true, 'archivo-de-prueba');
+  await intercept(page, repo);
+  await page.goto('/');
+  const original = await form(page, 'datos', true, repo.repository);
+  await original.getByRole('button', { name: 'Probar conexión' }).click();
+  await expect(original.getByText(/verificados en master/)).toBeVisible();
+  expect(repo.writes).toHaveLength(0);
+  expect(
+    await page.evaluate((key) => !!localStorage.getItem(key) || !!sessionStorage.getItem(key), secretKey),
+  ).toBe(false);
+  await page.close();
+  const reopen = async () => {
+    const tab = await context.newPage();
+    await intercept(tab, repo);
+    await tab.goto('/');
+    await expect(tab.getByRole('heading', { name: 'Humus Inspiration.' })).toBeVisible();
+    return tab;
+  };
+  const next = await reopen();
+  await next.getByRole('button', { name: 'Configuración', exact: true }).click();
+  const cloud = card(next);
+  await expect(cloud.getByLabel('Repositorio', { exact: true })).toHaveValue(repo.repository);
+  await expect(cloud.getByLabel('Carpeta base (opcional)')).toHaveValue('datos');
+  await expect(cloud.getByLabel('Rama', { exact: true })).toHaveValue('master');
+  await expect(cloud.getByLabel('Fine-grained Personal Access Token')).toHaveValue('');
+  await cloud.getByLabel('Fine-grained Personal Access Token').fill(sandboxConfig.token);
+  await cloud.getByRole('button', { name: 'Conectar y sincronizar' }).click();
+  await cloud.getByRole('button', { name: 'Confirmar sincronización' }).click();
+  await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');
+  await next.close();
+  const active = await reopen();
+  await active.getByRole('button', { name: 'Sincronización: GitHub Cloud · conectado', exact: true }).click();
+  const remembered = card(active);
+  await expect(remembered.getByLabel('Repositorio', { exact: true })).toHaveValue(repo.repository);
+  await expect(remembered.getByRole('checkbox', { name: 'Recordar en este navegador' })).toBeChecked();
+  await remembered.getByLabel('Recordar en este navegador').uncheck();
+  expect(
+    await active.evaluate((key) => [!!localStorage.getItem(key), !!sessionStorage.getItem(key)], secretKey),
+  ).toEqual([false, true]);
+  await active.close();
+  const sessionEnded = await reopen();
+  await sessionEnded.getByRole('button', { name: 'Configuración', exact: true }).click();
+  const expired = card(sessionEnded);
+  await expect(expired.getByLabel('Fine-grained Personal Access Token')).toHaveValue('');
+  await expect(expired.getByLabel('Repositorio', { exact: true })).toHaveValue('');
+  await expect(expired.getByRole('button', { name: 'Sincronizar ahora' })).toHaveCount(0);
+  const count = repo.writes.length;
+  await expired.getByRole('button', { name: 'Desconectar', exact: true }).click();
+  await expect(expired.getByRole('button', { name: 'Desconectar', exact: true })).toHaveCount(0);
+  expect(repo.writes).toHaveLength(count);
+  await sessionEnded.close();
+});
 
 test('explorador avanzado mueve una nota por CDK, renombra la rama y conserva el wikilink en GitHub',async({page},info)=>{
   const repo=new GitHubRepository(true,'HumusData'),prefix='vault/',source='Inbox/Plano.md',reference='Ideas/Referencia.md';
@@ -443,16 +600,17 @@ test('bloques Markdown: guardar y renombrar conserva catálogo v1, UUID, YAML y 
   await modal.getByLabel('Destino de bóveda').fill('Ideas/Luz');
   await modal.getByRole('textbox', { name: 'Alias (opcional)' }).fill('Luz guía');
   await modal.getByRole('button', { name: 'Insertar bloque' }).click();
+  const preview = page.getByRole('article', { name: 'Vista previa Markdown', exact: true });
+  await expect(preview.getByRole('link',{name:'Luz guía'})).toBeVisible();
+  await expect(preview.locator('figure')).toHaveCount(0);
+  await expect(preview.getByRole('link', { name: 'Literal' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Guardar nota' }).click();
   await expect
     .poll(() => repo.files.get(prefix + doc)?.text)
     .toContain('Enlace: [[Ideas/Luz|Luz guía]].\r\n');
   const fenced = '````markdown\r\n' + literal.replace(/\n/g, '\r\n') + '\r\n````';
   expect(repo.files.get(prefix + doc)!.text).toContain(fenced);
-  const preview = page.getByRole('article', { name: 'Vista previa Markdown', exact: true });
-  await expect(preview.locator('figure')).toHaveCount(0);
-  await expect(preview.getByRole('link', { name: 'Literal' })).toHaveCount(0);
-  await page.getByRole('link', { name: 'Explorador', exact: true }).click();
+  await expect(page).toHaveURL(url=>url.pathname==='/boveda');
   await page
     .getByRole('navigation', { name: 'Ruta de la bóveda' })
     .getByRole('button', { name: 'Bóveda', exact: true })
@@ -530,7 +688,7 @@ test('prueba y confirma GitHub, guarda Markdown, reanuda y resuelve un 409 con e
   await page.getByRole('button', { name: 'Nueva nota', exact: true }).click();
   const body = page.getByRole('textbox', { name: 'Markdown de la nota' });
   await body.fill('Guion: ¡mañana! 🎥');
-  await page.getByRole('button', { name: 'Guardar nota' }).click();
+  await saveAndReopen(page);
   const note = await page.evaluate(
     (key) => JSON.parse(localStorage.getItem(key)!).snapshot.notes[0] as { path: string; id: string },
     vaultKey,
@@ -545,6 +703,8 @@ test('prueba y confirma GitHub, guarda Markdown, reanuda y resuelve un 409 con e
   await body.fill('Versión local 📝');
   await page.getByRole('button', { name: 'Guardar nota' }).click();
   await expect(page.getByRole('main').getByRole('status')).toContainText('conflicto 409');
+  await expect(page).toHaveURL(url=>url.pathname==='/notas/'+note.id);
+  await expect(body).toHaveValue('Versión local 📝');
   expect(repo.writes).toHaveLength(count);
   const badge = page.getByRole('button', { name: /Sincronización: GitHub Cloud · conflicto 409/ });
   await page.getByRole('link', { name: 'Centro de mando' }).click();
@@ -601,6 +761,7 @@ test('confirmación de reemplazo, sesión exclusiva, errores de cápsula y desco
   await page.getByRole('button', { name: 'Nueva nota', exact: true }).click();
   await page.getByRole('textbox', { name: 'Markdown de la nota' }).fill('Solo en mi equipo');
   await page.getByRole('button', { name: 'Guardar nota' }).click();
+  await expect(page).toHaveURL(url=>url.pathname==='/boveda');
   await page.getByRole('link', { name: 'Centro de mando' }).click();
   const local = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).snapshot, vaultKey);
   const { notes, ...catalog } = local;
@@ -656,6 +817,7 @@ test('confirmación de reemplazo, sesión exclusiva, errores de cápsula y desco
   );
   try {
     await cloud.getByRole('button', { name: 'Sincronizar ahora' }).click();
+    await expect(cloud.getByRole('button',{name:'Sincronizar ahora'})).toHaveAttribute('aria-busy','true');
     await expect(page.locator('.sync-indicator')).toHaveAttribute(
       'aria-label',
       'Sincronización: GitHub Cloud · sincronizando',

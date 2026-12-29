@@ -226,7 +226,7 @@
 }
 @supports not (backdrop-filter: blur(1px)) {
   .bento .note-tile {
-    background: var(--bg-surface);
+    background: var(--glass-surface);
   }
 }
 .selection-bar,

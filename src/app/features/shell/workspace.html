@@ -12,8 +12,8 @@
   </details>
   <div class="nav-tools">
     <button class="sync-indicator" [attr.data-sync]="sync.state().backend" (click)="settings($event)" [title]="sync.label()" [attr.aria-label]="'Sincronización: ' + sync.label()">
-      @if(sync.state().backend==='github'){<cv-icon [name]="sync.state().phase==='saving'?'refresh':sync.state().issue?.code==='github-offline'?'offline':sync.state().issue?'warning':'cloud'" [size]="16"/><small aria-hidden="true">GitHub</small>}
-      @else{<i class="session-dot" [class.problem]="sync.state().issue !== null"></i>}<span>{{sync.label()}}</span></button>
+      @if(sync.state().phase==='saving'){<i class="action-spinner" aria-hidden="true"></i>}@else if(sync.state().backend==='github'){<cv-icon [name]="sync.state().issue?.code==='github-offline'?'offline':sync.state().issue?'warning':'cloud'" [size]="16"/>}
+      @else{<i class="session-dot" [class.problem]="sync.state().issue !== null"></i>}@if(sync.state().backend==='github'){<small aria-hidden="true">GitHub</small>}<span>{{sync.label()}}</span></button>
     <cv-tool-buttons/>
     <button id="settings-button" class="icon-btn" type="button" title="Configuración" aria-label="Configuración" (click)="settings($event)"><cv-icon name="settings" /></button>
   </div>

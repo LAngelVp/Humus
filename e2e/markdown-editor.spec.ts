@@ -1,5 +1,6 @@
 import { expect, Locator, Page, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { saveAndReopen } from '../testing/note-navigation';
 
 test.use({ serviceWorkers: 'block' });
 const source = (page: Page) => page.getByRole('textbox', { name: 'Markdown de la nota' });
@@ -28,6 +29,48 @@ async function select(body: Locator, text?: string) {
     area.setSelectionRange(start, start + (word?.length ?? 0));
   }, text);
 }
+
+test('guardar no cierra un título inválido o un Markdown sin durabilidad; permite corregir y reintentar', async ({
+  page,
+}) => {
+  const body = source(page),
+    title = page.getByLabel('Título', { exact: true }),
+    button = page.getByRole('button', { name: 'Guardar nota', exact: true });
+  const url = page.url();
+  await title.fill(' ');
+  await body.fill('## Borrador\n\nTexto con ñ.');
+  await button.click();
+  await expect(page.getByRole('alert')).toContainText('El título no puede estar vacío');
+  await expect(page).toHaveURL(url);
+  await expect(body).toHaveValue('## Borrador\n\nTexto con ñ.');
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'crimson-vault:v1' && sessionStorage.getItem('test-quota') === 'full')
+        throw new DOMException('Cuota de prueba', 'QuotaExceededError');
+      return original.call(this, key, value);
+    };
+    sessionStorage.setItem('test-quota', 'full');
+  });
+  await title.fill('Nota recuperada');
+  await button.click();
+  await expect(page.getByRole('alert')).toContainText('No se pudo guardar');
+  await expect(page).toHaveURL(url);
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem('crimson-vault:v1')!).snapshot.notes[0].markdown,
+    ),
+  ).not.toContain('Borrador');
+  await page.evaluate(() => sessionStorage.removeItem('test-quota'));
+  await button.click();
+  await expect(page).toHaveURL((location) => location.pathname === '/boveda');
+  await expect(page.getByRole('main').getByRole('status')).toContainText('Nota guardada: Nota recuperada.');
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem('crimson-vault:v1')!).snapshot.notes[0].markdown,
+    ),
+  ).toBe('## Borrador\n\nTexto con ñ.');
+});
 
 async function diagramContains(article: Locator, label: string) {
   await expect
@@ -92,7 +135,7 @@ test('seis plantillas de diagramas, aviso de sintaxis en vivo y recuperación si
   await expect(article.locator('.md-diagram-error')).toContainText(/line|línea|parse|expect/i);
   await diagramContains(article, 'Norte');
   await expect(article.locator('pre:visible')).toHaveCount(2);
-  await page.getByRole('button', { name: 'Guardar nota' }).click();
+  await saveAndReopen(page);
   await page.reload();
   await expect(body).toHaveValue(invalid);
   await expect(article.locator('.md-diagram-error')).toBeVisible();
@@ -211,7 +254,7 @@ test('matriz de tabla, selección, cursor y acciones de texto conservan una úni
   await link.click();
   await expect(page.getByText('Adjunto de la bóveda: Adjuntos/Cañón (1).pdf')).toBeVisible();
   const final = await body.inputValue();
-  await page.getByRole('button', { name: 'Guardar nota' }).click();
+  await saveAndReopen(page);
   await page.reload();
   await expect(body).toHaveValue(final);
   expect(
@@ -264,7 +307,7 @@ test('atajos de Insertar conservan foco, rango y estructuras en Editor y Dividid
   expect(markdown).toContain('Entrevista local');
   expect(markdown).toContain('- [ ] Después');
   expect(markdown).not.toContain('<');
-  await page.getByRole('button', { name: 'Guardar nota' }).click();
+  await saveAndReopen(page);
   await expect(page.getByRole('main').getByRole('status')).toHaveText('Solo local');
   await expect
     .poll(() =>
@@ -333,7 +376,6 @@ test('escritura visual: formato, lista, tabla editable y archivo Markdown tras r
   await modal.getByLabel('Fuente del bloque').fill(table.replace('Norte', 'Este'));
   await modal.getByRole('button', { name: 'Aplicar bloque' }).click();
   await expect(rich.getByRole('cell', { name: 'Este' })).toBeVisible();
-  await page.getByRole('button', { name: 'Guardar nota' }).click();
   await expect(page.getByRole('main').getByRole('status')).toHaveText('Solo local');
   const saved = (await disk()).snapshot.notes[0];
   expect(saved.id).toBe(initial.snapshot.notes[0].id);
@@ -353,6 +395,7 @@ test('escritura visual: formato, lista, tabla editable y archivo Markdown tras r
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await rich.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('editor-visual.png') });
+  await saveAndReopen(page);
   await page.reload();
   await expect(preview(page).getByRole('heading', { name: 'Cierre visual' })).toBeVisible();
   await page.getByRole('button', { name: 'Editor', exact: true }).click();
@@ -362,8 +405,8 @@ test('escritura visual: formato, lista, tabla editable y archivo Markdown tras r
 test('el editor visual no reaplica un bloque abierto contra una revisión externa', async ({ page }) => {
   const body = source(page);
   await body.fill('| A |\n|---|\n| Uno |');
-  await page.getByRole('button', { name: 'Guardar nota' }).click();
   await expect(page.getByRole('main').getByRole('status')).toHaveText('Solo local');
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('crimson-vault:v1')!).snapshot.notes[0].markdown)).toBe('| A |\n|---|\n| Uno |');
   await page.getByRole('button', { name: 'Escribir en vista previa' }).click();
   await page.getByRole('button', { name: 'Editar bloque', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'Editar bloque Markdown' });
@@ -389,8 +432,8 @@ test('el editor visual no reaplica un bloque abierto contra una revisión extern
 test('una revisión externa no recibe una inserción preparada sobre el cuerpo anterior', async ({ page }) => {
   const body = source(page);
   await body.fill('Borrador original');
-  await page.getByRole('button', { name: 'Guardar nota' }).click();
   await expect(page.getByRole('main').getByRole('status')).toHaveText('Solo local');
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('crimson-vault:v1')!).snapshot.notes[0].markdown)).toBe('Borrador original');
   await select(body, 'original');
   await tool(page, 'tabla').click();
   const modal = page.getByRole('dialog', { name: 'Tabla', exact: true });
@@ -434,7 +477,7 @@ test.describe('motor local disponible sin conexión', () => {
       const markdown = '```mermaid\nflowchart LR\n  A[Local] --> B[Sin red]\n```';
       await source(page).fill(markdown);
       await diagramContains(preview(page), 'Sin red');
-      await page.getByRole('button', { name: 'Guardar nota' }).click();
+      await saveAndReopen(page);
       await expect(source(page)).toHaveValue(markdown);
       await select(source(page));
       await page.keyboard.press('Control+Shift+Digit2');
@@ -442,7 +485,7 @@ test.describe('motor local disponible sin conexión', () => {
       await diagram.getByLabel('Plantilla de diagrama').selectOption('timeline');
       await diagramContains(diagram, 'Publicar');
       await diagram.getByRole('button', { name: 'Insertar bloque' }).click();
-      await page.getByRole('button', { name: 'Guardar nota' }).click();
+      await saveAndReopen(page);
       const written = await source(page).inputValue();
       expect(written).toContain('```mermaid\ntimeline');
       expect(written).not.toContain('<svg');
@@ -453,7 +496,7 @@ test.describe('motor local disponible sin conexión', () => {
       await page.keyboard.insertText('Escritura visual sin red');
       await expect(source(page)).toHaveValue(written + '\n\nEscritura visual sin red');
       await page.getByRole('button', { name: 'Guardar nota' }).click();
-      await page.getByRole('link', { name: 'Explorador', exact: true }).click();
+      await expect(page).toHaveURL(url=>url.pathname==='/boveda');
       await page.getByRole('button', { name: 'Inspeccionar Sin título', exact: true }).click();
       const panel = page.getByRole('region', { name: 'Inspector de nota' });
       await expect(panel.locator('.md-diagram img')).toHaveCount(2);

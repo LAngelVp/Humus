@@ -33,6 +33,11 @@ describe('VaultSyncService',()=>{
     const first=service.state().conflicts[0];files.set(note.path,remote+' nueva');expect((await service.resolveConflict(first.id,'keep-local')).ok).toBe(false);
     unwrap(await service.resolveConflict(service.state().conflicts[0].id,'use-folder'));expect(service.snapshot().notes[0].markdown).toBe('externa nueva');
   });
+  it('desvincula sin escribir ni perder pendientes y confirma el Markdown al elegir el mismo destino',async()=>{
+    await connect();const note=newNote('Inbox/Pendiente.md','Pendiente','Texto del borrador');deny=note.path;unwrap(await service.edit(v=>({...v,notes:[note]})));expect(service.destinationConfirmed()).toBe(false);
+    const count=writes.length;unwrap(await service.disconnectFolder());expect(writes).toHaveLength(count);expect(service.state().backend).toBe('local');expect(service.state().pendingPaths).toContain(note.path);expect(service.destinationConfirmed()).toBe(true);
+    deny=null;await connect();expect(service.destinationConfirmed()).toBe(true);expect(files.get(note.path)).toContain('Texto del borrador');expect(service.state().pendingPaths).toEqual([]);
+  });
   it('rechaza revisiones antiguas de otra pestaña sin reemplazar su escritura',async()=>{
     const disk=JSON.parse(local!);disk.revision+=1;disk.snapshot.config.theme='violet';local=JSON.stringify(disk);
     expect(await service.save(service.snapshot(),service.state().revision)).toMatchObject({ok:false,error:{code:'stale-revision'}});

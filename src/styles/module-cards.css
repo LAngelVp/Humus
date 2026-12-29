@@ -11,4 +11,4 @@
 .card-foot { display:flex; align-items:center; justify-content:space-between; border-top:1px solid var(--line); color:var(--text-secondary); font:11px var(--font-mono); }
 .card-settings { display:grid; place-items:center; width:44px; height:44px; margin-right:-9px; }.card-settings:hover { color:var(--accent-secondary); }
 @media(hover:hover) and (pointer:fine) { html[data-motion=full] .module-card:hover:after { content:''; position:absolute; inset:0; pointer-events:none; background:radial-gradient(160px at var(--pointer-x,-200px) var(--pointer-y,-200px),rgba(255,255,255,.065),transparent); } }
-@supports not (backdrop-filter:blur(1px)) { .module-card,.capsule { background:var(--bg-surface); } }
+@supports not (backdrop-filter:blur(1px)) { .module-card,.capsule { background:var(--glass-surface); } }

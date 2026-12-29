@@ -82,3 +82,53 @@ test('el arrastre reordena sin ocultar ni duplicar módulos', async ({ page }, i
   await page.keyboard.press('Escape');
   expect(await page.locator('.destination').evaluateAll(nodes => nodes.map(node => node.id))).toEqual(['hero','inspiration','resources','vault','pipeline']);
 });
+
+test('el cristal cambia en el panel y la cápsula durante el gesto y se conserva al abrir otra ruta', async ({
+  page,
+}) => {
+  const settings = page.getByRole('button', { name: 'Configuración', exact: true });
+  await settings.click();
+  const panel = page.getByRole('dialog', { name: 'Configuración' }),
+    range = panel.getByRole('slider');
+  await range.press('Home');
+  const colors = () =>
+    page.evaluate(() =>
+      ['cv-settings dialog', 'header.capsule', '.module-card'].map(
+        (selector) => getComputedStyle(document.querySelector(selector)!).backgroundColor,
+      ),
+    );
+  await expect(range).toHaveAttribute('aria-valuetext', '2%');
+  const before = await colors();
+  const stored = () =>
+    page.evaluate(() => {
+      const data = JSON.parse(localStorage.getItem('crimson-vault:v1')!);
+      return [data.revision, data.snapshot.config.glassOpacity];
+    });
+  const [revision] = await stored();
+  await range.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    for (const value of ['5', '8', '12']) {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+  await expect(range).toHaveAttribute('aria-valuetext', '12%');
+  await expect.poll(async () => (await colors()).every((color, index) => color !== before[index])).toBe(true);
+  expect(await stored()).toEqual([revision, 0.02]);
+  await range.dispatchEvent('change');
+  await expect.poll(stored).toEqual([revision + 1, 0.12]);
+  const after = await colors();
+  await page.reload();
+  await settings.click();
+  await expect(range).toHaveValue('12');
+  expect(await colors()).toEqual(after);
+  await page.goto('/boveda');
+  await expect(page.getByRole('heading', { name: 'Bóveda de ideas' })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue('--glass-opacity').trim(),
+      ),
+    )
+    .toBe('0.12');
+});

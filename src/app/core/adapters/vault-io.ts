@@ -14,7 +14,15 @@ export interface VaultFolder {
 type Directory = FileSystemDirectoryHandle & { values(): AsyncIterable<FileSystemHandle> };
 type PickerWindow = Window & { showDirectoryPicker?(options: { mode: 'readwrite' }): Promise<Directory> };
 export class BrowserFolder implements VaultFolder {
-  constructor(private readonly root: FileSystemDirectoryHandle) {}
+  constructor(readonly root: FileSystemDirectoryHandle) {}
+  async access(request = false):Promise<PermissionState> {
+    const handle = this.root as FileSystemDirectoryHandle & {
+      queryPermission?(options:{mode:'readwrite'}):Promise<PermissionState>;
+      requestPermission?(options:{mode:'readwrite'}):Promise<PermissionState>;
+    };
+    const method=request?handle.requestPermission:handle.queryPermission;
+    return method ? method.call(handle,{mode:'readwrite'}) : 'prompt';
+  }
   async scan(): Promise<FolderScan> {
     const files = new Map<string,string>(); let empty = true;
     const visit = async (directory: FileSystemDirectoryHandle, prefix: string) => {

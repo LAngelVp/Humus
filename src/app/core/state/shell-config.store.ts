@@ -6,8 +6,8 @@ import { VaultSyncService } from '../services/vault-sync.service';
 export class ShellConfigStore {
   private readonly sync = inject(VaultSyncService);
   readonly config = computed(() => this.sync.snapshot().config);
-  private change(transform: (previous: ShellPreferences) => ShellPreferences): void {
-    void this.sync.edit(vault => ({...vault, config: {...vault.config, ...transform(vault.config)}}));
+  private change(transform: (previous: ShellPreferences) => ShellPreferences) {
+    return this.sync.edit(vault => ({...vault, config: {...vault.config, ...transform(vault.config)}}));
   }
   readonly sections = computed(() => this.config().sections);
   readonly visible = computed(() => this.sections().filter(section => section.enabled).map(section => section.id));
@@ -29,8 +29,8 @@ export class ShellConfigStore {
     sections.splice(to, 0, item);
     this.change(previous => ({ ...previous, sections }));
   }
-  setAppearance(change: Partial<Pick<ShellPreferences, 'theme' | 'glassOpacity'>>): void {
-    this.change(previous => ({ ...previous, ...change }));
+  setAppearance(change: Partial<Pick<ShellPreferences, 'theme' | 'glassOpacity'>>) {
+    return this.change(previous => ({ ...previous, ...change }));
   }
   setMotion(motion: MotionLevel): void { this.change(previous => ({ ...previous, motion })); }
 }

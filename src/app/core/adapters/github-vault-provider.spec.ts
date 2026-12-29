@@ -6,7 +6,7 @@ import {
   GitHubFetch,
   GitHubVaultProvider,
 } from './github-vault-provider';
-import { GitHubConnectionStore, GITHUB_KEY } from './github-connection-store';
+import { GitHubConnectionStore, GITHUB_KEY, GITHUB_PROFILE_KEY } from './github-connection-store';
 import {imageHref,imageKey,imageName} from '../models/vault-image';
 import {versionDiff} from '../../features/vault/version-diff';
 
@@ -23,8 +23,7 @@ const root = 'a'.repeat(40),
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 describe('GitHub REST y almacenamiento aislado', () => {
   afterEach(() => {
-    localStorage.removeItem(GITHUB_KEY);
-    sessionStorage.removeItem(GITHUB_KEY);
+    new GitHubConnectionStore().clear();
   });
   it('sanea nombres, mantiene rutas relativas y rechaza tipos activos',()=>{const id=crypto.randomUUID(),file=imageName('../../Cámara (1).PNG','image/png',id);expect(file.path).toBe(`assets/camara-1-${id}.png`);expect(imageKey(imageHref(file.path,'Guiones/2027/A.md'))).toBe(file.path);expect(imageKey('/'+file.path)).toBeNull();expect(()=>imageName('x','image/svg+xml',id)).toThrow();});
   it('muestra el cambio de líneas actual a histórica, sin interpretar etiquetas',()=>{expect(versionDiff('A\r\nB\r\n','A\n<script>\n')).toEqual([{kind:'same',text:'A'},{kind:'remove',text:'B'},{kind:'add',text:'<script>'}]);});
@@ -112,5 +111,12 @@ describe('GitHub REST y almacenamiento aislado', () => {
     expect(store.read()?.config.token).toBe(config.token);
     store.clear();
     expect(store.read()).toBeNull();
+  });
+  it('recuerda campos de destino sin PAT, respeta sesión y no mezcla dos bóvedas',()=>{
+    const store=new GitHubConnectionStore(),id=crypto.randomUUID(),other=crypto.randomUUID();const target={...config,branch:'master',rememberToken:true};store.saveProfile(target,id);
+    expect(store.form(id)).toEqual({...target,token:''});expect(store.form(other)).toBeNull();expect(localStorage.getItem(GITHUB_KEY)).toBeNull();expect(localStorage.getItem(GITHUB_PROFILE_KEY)).not.toContain(target.token);
+    store.save({...target,rememberToken:false},id);expect(localStorage.getItem(GITHUB_PROFILE_KEY)).toBeNull();expect(localStorage.getItem(GITHUB_KEY)).toBeNull();
+    localStorage.setItem(GITHUB_KEY,JSON.stringify({config:{...target,repo:'otro'},vaultId:other}));expect(store.read(id)?.config.repo).toBe(target.repo);expect(store.read(other)?.config.repo).toBe('otro');
+    store.clear();expect(store.form(id)).toBeNull();expect(store.read()).toBeNull();
   });
 });

@@ -1,0 +1,111 @@
+<h3 id="local-sync-heading" tabindex="-1">Carpeta y respaldo</h3>
+@if (sync.state().backend !== 'github') {
+  <p role="status">{{ sync.label() }}</p>
+  @if (sync.state().issue; as issue) {
+    <p>{{ messages[issue.code] }} {{ issue.path }}</p>
+  }
+  @if (sync.rememberedFolderName()) {
+    <p>Carpeta recordada: {{ sync.rememberedFolderName() }}</p>
+  }
+  @if (sync.folderMemoryNotice()) {
+    <p>{{ sync.folderMemoryNotice() }}</p>
+  }
+}
+<fieldset [disabled]="!!busy()" [attr.aria-busy]="!!busy()" aria-labelledby="local-sync-heading">
+  <div class="actions">
+    <button
+      type="button"
+      (click)="choose()"
+      [disabled]="sync.state().permission === 'unavailable'"
+      [attr.aria-busy]="busy() === 'Vincular carpeta'"
+    >
+      Vincular carpeta
+    </button>
+    @if (sync.state().backend === 'folder') {
+      <button type="button" (click)="refresh()" [attr.aria-busy]="busy() === 'Actualizar carpeta'">
+        Actualizar carpeta
+      </button>
+    }
+    @if (
+      sync.rememberedFolderName() &&
+      (sync.state().backend !== 'folder' || sync.state().permission !== 'granted')
+    ) {
+      <button type="button" (click)="authorize()" [attr.aria-busy]="busy() === 'Reautorizar carpeta'">
+        Reautorizar carpeta
+      </button>
+    }
+    @if (sync.state().backend === 'folder' || sync.hasRememberedFolder()) {
+      <button type="button" (click)="disconnect()" [attr.aria-busy]="busy() === 'Desvincular'">
+        Desvincular
+      </button>
+    }
+    <button type="button" (click)="download()">Exportar respaldo</button
+    ><label
+      >Importar JSON<input type="file" accept="application/json,.json" (change)="importFile($event)"
+    /></label>
+  </div>
+  @if (preview(); as item) {
+    <div class="review">
+      <strong>{{
+        item.kind === 'backup'
+          ? 'Restaurar respaldo'
+          : item.kind === 'empty-folder'
+            ? 'Inicializar carpeta vacía'
+            : 'Abrir carpeta'
+      }}</strong>
+      <p>
+        {{ item.counts.notes }} notas · {{ item.counts.links }} enlaces · {{ item.counts.hooks }} recursos ·
+        {{ item.counts.pipeline }} piezas · {{ item.counts.collections }} colecciones
+        @if (bytes()) {
+          · {{ bytes() }} bytes
+        }
+      </p>
+      @if (item.kind !== 'empty-folder') {
+        <p>Al confirmar se sustituye la vista local. Puedes exportarla antes.</p>
+      }
+      @if (item.kind !== 'backup' && sync.canRememberFolder) {
+        <label class="remember"
+          ><input #retain type="checkbox" [checked]="remember()" (change)="remember.set(retain.checked)" />
+          Recordar esta carpeta en este navegador</label
+        >
+      }
+      <div class="actions">
+        <button type="button" (click)="confirm(item)" [attr.aria-busy]="busy() === 'Confirmar'">
+          Confirmar</button
+        ><button type="button" (click)="cancel()">Cancelar</button>
+      </div>
+    </div>
+  }
+  @if (sync.state().backend !== 'github') {
+    @for (conflict of sync.state().conflicts; track conflict.id) {
+      <div class="review">
+        <b>{{ conflict.path }}</b>
+        @if (conflict.kind === 'identity') {
+          <p>La identidad no coincide. Revisa la carpeta antes de continuar.</p>
+        } @else {
+          @if (sync.moveRequiresReview(conflict.path)) {
+            <p>
+              Movimiento pendiente. Conserva la versión local o revisa ambas rutas en la carpeta antes de
+              actualizar.
+            </p>
+          }
+          <div class="actions">
+            <button
+              [disabled]="sync.moveRequiresReview(conflict.path)"
+              (click)="resolve(conflict.id, 'use-folder')"
+            >
+              Usar carpeta</button
+            ><button (click)="resolve(conflict.id, 'keep-local')">Conservar local</button>
+          </div>
+        }
+      </div>
+    }
+  }
+</fieldset>
+<p aria-live="polite">
+  @if (busy()) {
+    <span class="action-spinner" aria-hidden="true"></span> {{ busy() }}…
+  } @else {
+    {{ message() }}
+  }
+</p>

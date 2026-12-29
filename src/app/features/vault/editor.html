@@ -13,17 +13,21 @@
     <div class="workbar">
       <label>Título<input #nameInput [value]="title()" (input)="change('title', nameInput.value)" /></label
       ><label>Etiquetas<input #tagsInput [value]="tags()" (input)="change('tags', tagsInput.value)" /></label
-      ><button class="primary" (click)="flush()">Guardar nota</button
+      ><button type="button" class="primary save-note" [disabled]="closingAfterSave()" [attr.aria-busy]="closingAfterSave()" (click)="saveAndClose()">
+        @if (closingAfterSave()) { <span class="action-spinner" aria-hidden="true"></span>Guardando… } @else { Guardar nota }
+      </button
       ><button
         type="button"
         class="icon-btn"
         title="Eliminar nota"
         aria-label="Eliminar nota"
+        [disabled]="closingAfterSave()"
         (click)="remove()"
       >
         <cv-icon name="remove" /></button
-      ><span role="status">{{ dirty() ? 'Borrador · ' : '' }}{{ sync.label() }}</span>
+      ><span role="status">@if (writing() && !closingAfterSave()) {<span class="action-spinner" aria-hidden="true"></span>}{{ closingAfterSave() ? 'Guardando nota · ' : dirty() ? 'Borrador · ' : '' }}{{ sync.label() }}</span>
     </div>
+    @if (saveNotice()) {<p role="alert" class="muted">{{saveNotice()}}</p>}
     <div class="workbar">
       <div class="segmented" aria-label="Vista del editor">
         @for (view of views; track view[0]) {

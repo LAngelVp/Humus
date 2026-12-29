@@ -28,32 +28,34 @@ export const gitBranch = z
         .every((part) => !!part && !part.startsWith('.') && !part.endsWith('.') && !part.endsWith('.lock')),
   );
 
-export const githubConfig = z
-  .strictObject({
-    owner: z
-      .string()
-      .trim()
-      .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/),
-    repo: z
-      .string()
-      .trim()
-      .regex(/^[A-Za-z0-9_.-]{1,100}$/)
-      .refine((name) => name !== '.' && name !== '..'),
-    branch: z
-      .string()
-      .trim()
-      .pipe(z.union([z.literal(''), gitBranch])),
-    basePath: z
-      .string()
-      .trim()
-      .refine((path) => !path.startsWith('/'))
-      .transform((path) => path.replace(/\/+$/u, ''))
-      .refine((path) => !path || validPath(`${path}/note.md`)),
+export const githubProfile = z.strictObject({
+  owner: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/),
+  repo: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_.-]{1,100}$/)
+    .refine((name) => name !== '.' && name !== '..'),
+  branch: z
+    .string()
+    .trim()
+    .pipe(z.union([z.literal(''), gitBranch])),
+  basePath: z
+    .string()
+    .trim()
+    .refine((path) => !path.startsWith('/'))
+    .transform((path) => path.replace(/\/+$/u, ''))
+    .refine((path) => !path || validPath(`${path}/note.md`)),
+  rememberToken: z.boolean(),
+});
+export const githubConfig = githubProfile
+  .extend({
     token: z
       .string()
       .min(1)
       .regex(/^[\x21-\x7e]+$/),
-    rememberToken: z.boolean(),
   })
   .refine(
     (value) =>

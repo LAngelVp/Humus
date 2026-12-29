@@ -43,6 +43,7 @@ export class SettingsPanel {
   protected onClosed(): void {
     const dialog = this.element().nativeElement, trigger = this.trigger;
     if (dialog.open || !trigger) return;
+    this.theme.commitGlassOpacity();
     this.openPanel.set(false);
     this.unlock();
     this.trigger = undefined;

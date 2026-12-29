@@ -250,6 +250,11 @@ export class ExplorerStore {
 
   constructor() {
     this.reveal(this.current().path);
+    const info = this.router.currentNavigation()?.extras.info;
+    if (info && typeof info === 'object' && 'savedNoteId' in info) {
+      const saved = this.snapshot().notes.find(note => note.id === info.savedNoteId);
+      if (saved) this.notice.set(`Nota guardada: ${saved.title}. ${this.syncLabel()}.`);
+    }
   }
   private reveal(path: string) {
     this.expanded.update((previous) => {

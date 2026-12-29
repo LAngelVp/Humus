@@ -13,6 +13,8 @@
 	color-scheme:dark; --bg-base:#050507; --bg-surface:#0d0d12; --accent-primary:#e61e2a;
 	--accent-secondary:#ff4d5a; --accent-glow:rgba(230,30,42,.35); --text-primary:#f5f5f7; --text-secondary:#9ca3af;
 	--text-on-accent:#000; --glass-opacity:.03; --glass-filter:blur(20px) saturate(180%);
+	--glass-surface:color-mix(in srgb,var(--bg-surface),white calc(var(--glass-opacity) * 100%));
+	--glass-overlay:color-mix(in srgb,var(--glass-surface) calc(78% + var(--glass-opacity) * 150%),transparent);
 	--glass-border:1px solid rgba(255,255,255,.08); --glass-border-hover:1px solid rgba(255,255,255,.18);
 	--shadow-glass:0 16px 48px rgba(0,0,0,.45); --shadow-nav:0 12px 40px rgba(0,0,0,.6);
 	--radius-card:8px; --radius-capsule:9999px; --ease-reveal:cubic-bezier(.22,1,.36,1);
@@ -37,6 +39,12 @@ button:disabled { cursor:not-allowed; } a { color:inherit; text-decoration:none;
 .primary,.secondary,.hero-actions a { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:0 17px; border-radius:5px; font:600 13px var(--font-ui); }
 .primary { color:var(--text-on-accent); background:var(--accent-primary); border:1px solid var(--accent-primary); }
 .primary:hover { background:var(--accent-secondary); border-color:var(--accent-secondary); }
+.action-spinner, button[aria-busy=true]:not(.save-note)::before { display:inline-block;flex:none;width:1em;height:1em;border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;vertical-align:-.1em;animation:action-spin .75s linear infinite; }
+button[aria-busy=true]:not(.save-note)::before {content:''}
+@keyframes action-spin { to {transform:rotate(1turn)} }
+@media(prefers-reduced-motion:reduce) { .action-spinner,button[aria-busy=true]:not(.save-note)::before {animation:none} }
+:root:is([data-motion=off],[data-motion=reduced]) .action-spinner,:root:is([data-motion=off],[data-motion=reduced]) button[aria-busy=true]:not(.save-note)::before {animation:none}
+.save-note {min-width:9rem}
 .secondary { border:1px solid var(--line); background:rgba(255,255,255,.025); }.secondary:hover,.icon-btn:not(:disabled):hover { background:rgba(255,255,255,.08); }
 .icon-btn { display:inline-grid; place-items:center; width:44px; height:44px; border-radius:50%; }
 .skip-link { position:fixed; z-index:20; left:12px; top:-80px; padding:12px; background:var(--bg-surface); }.skip-link:focus { top:8px; }

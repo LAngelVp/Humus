@@ -86,6 +86,10 @@ describe('conciliación de GitHub Cloud', () => {
     expect(repo.writes.map(write=>[write.method,write.path])).toEqual([['PUT',dest],['PUT',ref.path],['DELETE',note.path],['PUT',catalogPath]]);expect(repo.writes[0].sha).toBeUndefined();expect(repo.writes[2].sha).toBe(sha);
     expect(sync.snapshot().notes.find(item=>item.id===note.id)?.path).toBe(dest);expect(JSON.parse(repo.files.get(catalogPath)!.text).noteIndex).toContainEqual({id:note.id,path:dest});
   });
+  it('al reabrir elige la credencial del destino confirmado, no una copia antigua de otra pestaña',async()=>{
+    await connect({...sandboxConfig,rememberToken:false});const valid=JSON.parse(sessionStorage.getItem(GITHUB_KEY)!);localStorage.setItem(GITHUB_KEY,JSON.stringify({...valid,config:{...valid.config,repo:'otro-destino',rememberToken:true}}));const writes=repo.writes.length;
+    boot();const ready=sync.initialize();expect(sync.initialize()).toBe(ready);unwrap(await ready);expect(sync.githubSettings()?.repo).toBe(sandboxConfig.repo);expect(sync.state().backend).toBe('github');expect(repo.writes).toHaveLength(writes);
+  });
   it('elegir otro destino tras una colisión nunca envía DELETE al archivo que no llegó a crearse',async()=>{
     await connect();const note=newNote('Ideas/Luz.md','Luz','Original');unwrap(await sync.edit(v=>({...v,notes:[note]})));
     const occupied='Guiones/Luz.md',alternate='Inbox/Luz.md',foreign=repo.put(occupied,'Archivo ajeno');repo.writes.length=0;

@@ -50,7 +50,7 @@ test('navega a otra ficha desde la misma ruta y abre módulos sin red antes de v
       .getByRole('textbox', { name: 'Markdown de la nota' })
       .fill('Sin red desde la primera apertura.');
     await page.getByRole('button', { name: 'Guardar nota' }).click();
-    await page.getByRole('link', { name: 'Grafo', exact: true }).click();
+    await page.getByRole('link', { name: 'Ver grafo', exact: true }).click();
     await expect(page.locator('canvas')).toBeVisible();
     await page.getByRole('link', { name: 'Explorador', exact: true }).click();
     await expect(page.getByRole('link', { name: /Sin título/ })).toBeVisible();
@@ -285,6 +285,7 @@ test('Inbox a calendario, descarga real, restauración completa y edición local
     await page.keyboard.press('Enter');
     await page.getByRole('textbox', { name: 'Markdown de la nota' }).fill('Edición sin conexión.');
     await page.getByRole('button', { name: 'Guardar nota' }).click();
+    await expect(page).toHaveURL(url=>url.pathname==='/boveda');
     expect(
       await page.evaluate(
         () => JSON.parse(localStorage.getItem('crimson-vault:v1')!).snapshot.notes[0].markdown,

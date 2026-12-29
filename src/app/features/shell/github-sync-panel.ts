@@ -34,7 +34,7 @@ const initial: GitHubSyncConfig = {
 export class GitHubSyncPanel {
   protected readonly sync = inject(VaultSyncService);
   readonly backupRequested = output<void>();
-  protected readonly form = signal<GitHubSyncConfig>(this.sync.githubSettings() ?? initial);
+  protected readonly form = signal<GitHubSyncConfig>(this.sync.githubFormSettings() ?? initial);
   protected readonly connected = computed(() => this.sync.state().backend === 'github');
   protected readonly valid = computed(() => {
     const form = this.form();
@@ -42,7 +42,8 @@ export class GitHubSyncPanel {
   });
   protected readonly preview = signal<GitHubPreview | null>(null);
   protected readonly showToken = signal(false);
-  protected readonly busy = signal(false);
+  protected readonly action = signal('');
+  protected readonly busy = computed(() => !!this.action());
   protected readonly message = signal('');
   protected readonly error = signal(false);
   protected readonly messages = syncMessages;
@@ -52,6 +53,11 @@ export class GitHubSyncPanel {
     let active = this.connected();
     effect(() => {
       const connected = this.connected();
+      if (!active && connected)
+        untracked(() => {
+          const form = this.sync.githubSettings();
+          if (form) this.form.set(form);
+        });
       if (active && !connected) untracked(() => this.reset());
       active = connected;
     });
@@ -89,7 +95,7 @@ export class GitHubSyncPanel {
         this.report(result, '');
         return;
       }
-    }
+    } else if (!checked && !active) this.sync.forgetTestedDestination();
     this.change('rememberToken', checked);
   }
   private report(result: SyncResult<unknown>, ok: string) {
@@ -105,26 +111,33 @@ export class GitHubSyncPanel {
       (access.publicRepository ? ' Repositorio público: su contenido será visible para otras personas.' : '')
     );
   }
-  private async run(task: () => Promise<void>) {
+  private async run(action: string, task: () => Promise<void>) {
     if (this.busy()) return;
-    this.busy.set(true);
+    this.action.set(action);
     try {
       await task();
     } finally {
-      this.busy.set(false);
+      this.action.set('');
     }
   }
   protected test() {
-    void this.run(async () => {
+    void this.run('test', async () => {
       this.cancel();
       const result = await this.sync.testGitHub(this.form());
       if (!this.live) return;
-      if (result.ok) this.form.update((form) => ({ ...form, branch: result.value.branch }));
+      if (result.ok) {
+        this.form.update((form) => ({ ...form, branch: result.value.branch }));
+        const remembered = this.sync.rememberTestedDestination(this.form());
+        if (!remembered.ok) {
+          this.report(remembered, '');
+          return;
+        }
+      }
       this.report(result, result.ok ? this.describe(result.value) : '');
     });
   }
   protected prepare() {
-    void this.run(async () => {
+    void this.run('prepare', async () => {
       this.cancel();
       const result = await this.sync.previewGitHub(this.form());
       if (!this.live) {
@@ -139,11 +152,11 @@ export class GitHubSyncPanel {
     });
   }
   protected confirm(item: GitHubPreview) {
-    void this.run(async () => {
-      this.preview.set(null);
+    void this.run('confirm', async () => {
       this.showToken.set(false);
       const result = await this.sync.connectGitHub(item.token);
       if (this.live) {
+        this.preview.set(null);
         const active = this.sync.githubSettings();
         if (result.ok && active) this.form.set(active);
         this.report(result, 'Destino conectado y sincronizado.');
@@ -156,12 +169,12 @@ export class GitHubSyncPanel {
     this.preview.set(null);
   }
   protected refresh() {
-    void this.run(async () => {
+    void this.run('refresh', async () => {
       this.report(await this.sync.refresh(), 'Sincronización completada.');
     });
   }
   protected resolve(id: Id<'conflict'>, choice: 'use-folder' | 'keep-local') {
-    void this.run(async () => {
+    void this.run(id + choice, async () => {
       this.report(await this.sync.resolveConflict(id, choice), 'Conflicto resuelto.');
     });
   }
@@ -171,7 +184,7 @@ export class GitHubSyncPanel {
       !window.confirm('Hay cambios pendientes. ¿Conservar la copia local y desconectar GitHub sin enviarlos?')
     )
       return;
-    void this.run(async () => {
+    void this.run('disconnect', async () => {
       const result = await this.sync.disconnectGitHub();
       if (result.ok) this.reset();
       this.report(result, 'GitHub desconectado. Se conserva la bóveda local.');

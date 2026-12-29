@@ -1,5 +1,6 @@
 import { expect,test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {saveAndReopen} from '../testing/note-navigation';
 
 test.describe('lectura local de una bóveda v1', () => {
   test.use({ serviceWorkers: 'block' });
@@ -143,9 +144,9 @@ test.describe('lectura local de una bóveda v1', () => {
 
 test('Hero editable, wikilink único, backlinks y grafo navegable',async({page},info)=>{
   await page.goto('/');await page.getByRole('button',{name:'Editar cabecera'}).click();await page.getByLabel('Título del centro').fill('Estudio Luz');await page.getByLabel('Enfoque semanal').fill('Serie semanal');await page.getByRole('button',{name:'Guardar cabecera'}).click();await page.reload();await expect(page.getByRole('heading',{name:'Estudio Luz.'})).toBeVisible();
-  await page.getByRole('button',{name:'Nueva nota',exact:true}).click();await page.getByLabel('Título',{exact:true}).fill('Origen');await page.getByLabel('Markdown de la nota').fill('[[Luz|Abrir luz]] y [[Luz]] #serie');await page.getByRole('button',{name:'Guardar nota'}).click();
+  await page.getByRole('button',{name:'Nueva nota',exact:true}).click();await page.getByLabel('Título',{exact:true}).fill('Origen');await page.getByLabel('Markdown de la nota').fill('[[Luz|Abrir luz]] y [[Luz]] #serie');await saveAndReopen(page);
   await page.getByRole('link',{name:'Abrir luz'}).click();await expect(page.getByLabel('Título',{exact:true})).toHaveValue('Luz');await expect(page.getByRole('button',{name:'Origen',exact:true})).toHaveCount(1);
-  await page.getByLabel('Markdown de la nota').fill('#serie');await page.getByRole('button',{name:'Guardar nota'}).click();await page.getByRole('link',{name:'Grafo',exact:true}).click();
+  await page.getByLabel('Markdown de la nota').fill('#serie');await page.getByRole('button',{name:'Guardar nota'}).click();await page.getByRole('link',{name:'Ver grafo',exact:true}).click();
   const canvas=page.locator('canvas');await expect(canvas).toBeVisible();
   const point=await canvas.evaluate(element=>{const ctx=element.getContext('2d')!,{data}=ctx.getImageData(0,0,element.width,element.height);let hit=-1,labels=0;for(let pixel=0;pixel<data.length;pixel+=4){if(data[pixel]===255&&data[pixel+1]===77&&data[pixel+2]===90&&data[pixel+3]===255)hit=pixel/4;if(data[pixel]===145&&data[pixel+1]===182&&data[pixel+2]===185)labels++;}if(hit<0||!labels)throw Error('Faltan nodos de nota o etiqueta');const box=element.getBoundingClientRect();return {x:box.x+(hit%element.width)*box.width/element.width,y:box.y+Math.floor(hit/element.width)*box.height/element.height};});
   await page.screenshot({path:info.outputPath('grafo.png')});await page.mouse.move(point.x,point.y);await page.mouse.down();await page.mouse.move(point.x+16,point.y+12,{steps:5});await page.mouse.up();await expect(page).toHaveURL(/\/grafo$/);await page.mouse.click(point.x+16,point.y+12);await expect(page).toHaveURL(/\/notas\//);

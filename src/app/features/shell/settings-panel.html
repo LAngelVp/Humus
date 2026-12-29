@@ -27,7 +27,7 @@
       <button type="button" [attr.aria-pressed]="theme.theme() === 'crimson'" (click)="theme.setTheme('crimson')"><i class="swatch crimson"></i>Carmesí</button>
       <button type="button" [attr.aria-pressed]="theme.theme() === 'violet'" (click)="theme.setTheme('violet')"><i class="swatch violet"></i>Violeta</button>
     </div><label class="range-label" for="glass-range">Opacidad del cristal <output for="glass-range">{{(theme.glassOpacity() * 100).toFixed(0)}}%</output></label>
-    <input id="glass-range" #opacity type="range" min="2" max="12" step="1" [value]="theme.glassOpacity() * 100" (input)="theme.setGlassOpacity(opacity.valueAsNumber / 100)"></section>
+    <input id="glass-range" #opacity type="range" min="2" max="12" step="1" [value]="theme.glassOpacity() * 100" [attr.aria-valuetext]="(theme.glassOpacity() * 100).toFixed(0)+'%'" (input)="theme.previewGlassOpacity(opacity.valueAsNumber / 100)" (change)="theme.commitGlassOpacity()" (blur)="theme.commitGlassOpacity()">@if(theme.opacityError()){<p role="alert">{{theme.opacityError()}}</p>}</section>
     <section><h3>Movimiento</h3><div class="motion-options">@for (level of levels; track level.value) {
       <button type="button" [attr.aria-pressed]="store.config().motion === level.value" (click)="store.setMotion(level.value)">{{level.label}}</button>
     }</div>@if (scroll.effectiveMotion() !== store.config().motion) { <small class="muted">Reducido por el sistema</small> }</section>

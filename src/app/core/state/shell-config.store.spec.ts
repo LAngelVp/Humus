@@ -30,6 +30,12 @@ describe('ShellConfigStore', () => {
 });
 
 describe('ThemeService', () => {
+  it('previsualiza el gesto sin escrituras y confirma únicamente el valor final',async()=>{
+    const service=TestBed.inject(ThemeService),store=TestBed.inject(ShellConfigStore),save=vi.spyOn(store,'setAppearance');
+    for(const value of [.04,.08,.12])service.previewGlassOpacity(value);
+    TestBed.tick();expect(service.glassOpacity()).toBe(.12);expect(store.config().glassOpacity).toBe(.03);expect(save).not.toHaveBeenCalled();
+    service.commitGlassOpacity();service.commitGlassOpacity();await Promise.resolve();expect(save).toHaveBeenCalledExactlyOnceWith({glassOpacity:.12});expect(store.config().glassOpacity).toBe(.12);
+  });
   it('proyecta el tema y el alfa, limita extremos y descarta valores no finitos', () => {
     const service = TestBed.inject(ThemeService); TestBed.tick();
     expect(document.documentElement.dataset['theme']).toBe('crimson'); expect(service.glassOpacity()).toBe(0.03);

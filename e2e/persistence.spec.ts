@@ -1,8 +1,87 @@
 import { expect,test } from '@playwright/test';
 import {transferPng} from '../testing/image-transfer';
 
+test('recuerda la carpeta por navegador, pide permiso solo con gesto y no escribe en un catálogo ajeno', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      value: async () => {
+        sessionStorage.setItem('test-picker', String(1 + Number(sessionStorage.getItem('test-picker'))));
+        return (await navigator.storage.getDirectory()).getDirectoryHandle('recordada', { create: true });
+      },
+    });
+    Object.defineProperty(FileSystemDirectoryHandle.prototype, 'queryPermission', {
+      value: async () => sessionStorage.getItem('test-permission') ?? 'granted',
+    });
+    Object.defineProperty(FileSystemDirectoryHandle.prototype, 'requestPermission', {
+      value: async () => {
+        sessionStorage.setItem('test-asked', 'yes');
+        sessionStorage.setItem('test-permission', 'granted');
+        return 'granted';
+      },
+    });
+  });
+  await page.goto('/');
+  const open = () => page.getByRole('button', { name: 'Configuración', exact: true }).click(),
+    panel = page.getByRole('dialog', { name: 'Configuración' });
+  await open();
+  await panel.getByRole('button', { name: 'Vincular carpeta' }).click();
+  await expect(panel.getByLabel('Recordar esta carpeta en este navegador')).toBeChecked();
+  await panel.getByRole('button', { name: 'Confirmar', exact: true }).click();
+  await expect(panel.getByText('Carpeta recordada: recordada')).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole('button', { name: 'Sincronización: Guardado en carpeta', exact: true }),
+  ).toBeVisible();
+  await page.evaluate(() => sessionStorage.setItem('test-permission', 'prompt'));
+  await page.reload();
+  await open();
+  await expect(panel.getByRole('button', { name: 'Reautorizar carpeta' })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('test-asked'))).toBeNull();
+  await panel.getByRole('button', { name: 'Reautorizar carpeta' }).click();
+  await expect(panel.getByRole('status').filter({ hasText: 'Guardado en carpeta' })).toBeVisible();
+  expect(
+    await page.evaluate(() => [sessionStorage.getItem('test-picker'), sessionStorage.getItem('test-asked')]),
+  ).toEqual(['1', 'yes']);
+  const foreign = await page.evaluate(async () => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('recordada'),
+      handle = await dir.getFileHandle('hub-config.json'),
+      catalog = JSON.parse(await (await handle.getFile()).text());
+    catalog.vaultId = crypto.randomUUID();
+    const text = JSON.stringify(catalog),
+      writer = await handle.createWritable();
+    await writer.write(text);
+    await writer.close();
+    return text;
+  });
+  await page.reload();
+  await open();
+  await expect(panel.getByRole('status').filter({ hasText: 'Conflicto' })).toBeVisible();
+  expect(
+    await page.evaluate(async () => {
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('recordada');
+      return (await (await dir.getFileHandle('hub-config.json')).getFile()).text();
+    }),
+  ).toBe(foreign);
+  await panel.getByRole('button', { name: 'Desvincular', exact: true }).click();
+  await expect(panel.getByRole('status').filter({ hasText: 'Solo local' })).toBeVisible();
+  await page.reload();
+  await open();
+  await expect(panel.getByRole('button', { name: 'Reautorizar carpeta' })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Desvincular', exact: true })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Vincular carpeta' }).click();
+  await panel.getByLabel('Recordar esta carpeta en este navegador').uncheck();
+  await panel.getByRole('button', { name: 'Confirmar', exact: true }).click();
+  await expect(panel.getByRole('status').filter({ hasText: 'Guardado en carpeta' })).toBeVisible();
+  await page.reload();
+  await open();
+  await expect(panel.getByRole('status').filter({ hasText: 'Solo local' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Actualizar carpeta' })).toHaveCount(0);
+});
+
 test('soltar imagen escribe bytes reales en assets de la carpeta sin convertirlos a texto',async({page})=>{
-  await page.addInitScript(()=>Object.defineProperty(window,'showDirectoryPicker',{value:async()=>(await navigator.storage.getDirectory()).getDirectoryHandle('imagenes-f9',{create:true})}));await page.goto('/');await page.getByRole('button',{name:'Configuración',exact:true}).click();const panel=page.getByRole('dialog',{name:'Configuración'});await panel.getByRole('button',{name:'Vincular carpeta'}).click();await panel.getByRole('button',{name:'Confirmar',exact:true}).click();await expect(panel.getByRole('status').filter({hasText:'Guardado en carpeta'})).toBeVisible();await page.keyboard.press('Escape');await page.getByRole('button',{name:'Nueva nota',exact:true}).click();const body=page.getByLabel('Markdown de la nota');const bytes=await transferPng(body,'drop');await expect(body).toHaveValue(/^!\[camara norte\]\(\.\.\/assets\/camara-norte-.*\.png\)$/);const path=(await body.inputValue()).split('../assets/')[1].slice(0,-1);await page.getByRole('button',{name:'Guardar nota'}).click();await expect.poll(()=>page.evaluate(async filename=>{try{const root=await (await navigator.storage.getDirectory()).getDirectoryHandle('imagenes-f9'),dir=await root.getDirectoryHandle('assets'),file=await(await dir.getFileHandle(filename)).getFile();return btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())));}catch{return null;}},path)).toBe(bytes);await expect(page.getByRole('img',{name:'camara norte'})).toHaveJSProperty('naturalWidth',3);
+  await page.addInitScript(()=>Object.defineProperty(window,'showDirectoryPicker',{value:async()=>(await navigator.storage.getDirectory()).getDirectoryHandle('imagenes-f9',{create:true})}));await page.goto('/');await page.getByRole('button',{name:'Configuración',exact:true}).click();const panel=page.getByRole('dialog',{name:'Configuración'});await panel.getByRole('button',{name:'Vincular carpeta'}).click();await panel.getByRole('button',{name:'Confirmar',exact:true}).click();await expect(panel.getByRole('status').filter({hasText:'Guardado en carpeta'})).toBeVisible();await page.keyboard.press('Escape');await page.getByRole('button',{name:'Nueva nota',exact:true}).click();const body=page.getByLabel('Markdown de la nota');const bytes=await transferPng(body,'drop');await expect(body).toHaveValue(/^!\[camara norte\]\(\.\.\/assets\/camara-norte-.*\.png\)$/);const path=(await body.inputValue()).split('../assets/')[1].slice(0,-1);await expect(page.getByRole('img',{name:'camara norte'})).toHaveJSProperty('naturalWidth',3);await page.getByRole('button',{name:'Guardar nota'}).click();await expect(page).toHaveURL(url=>url.pathname==='/boveda');await expect.poll(()=>page.evaluate(async filename=>{try{const root=await (await navigator.storage.getDirectory()).getDirectoryHandle('imagenes-f9'),dir=await root.getDirectoryHandle('assets'),file=await(await dir.getFileHandle(filename)).getFile();return btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())));}catch{return null;}},path)).toBe(bytes);
 });
 
 test('organiza una rama por teclado con handles reales y solo elimina archivos administrados',async({page},info)=>{
