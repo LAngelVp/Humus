@@ -7,7 +7,6 @@ import {
   inject,
   Injector,
   output,
-  signal,
   viewChild,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
@@ -22,6 +21,7 @@ import {
 import { IconComponent } from '../../shared/ui/icon';
 import { DiagramRenderer } from './diagram-renderer';
 import { ExplorerStore } from './explorer-store';
+import { ActionFeedback } from '../../core/state/action-feedback';
 import { markdownNoteTarget } from './note-insights';
 import { MarkdownPreview } from './markdown-preview';
 
@@ -43,7 +43,7 @@ export class NoteInspector {
   protected readonly mediaNames = mediaNames;
   protected readonly time = duration;
   protected readonly details = computed(() => this.store.insights().get(this.store.inspected()!.note.id)!);
-  protected readonly message = signal('');
+  private readonly feedback = inject(ActionFeedback);
   protected readonly statuses = {
     missing: 'Destino ausente',
     invalid: 'Ruta no válida',
@@ -52,7 +52,6 @@ export class NoteInspector {
   focus() {
     const panel = this.panel().nativeElement;
     panel.scrollTop = 0;
-    this.message.set('');
     this.heading().nativeElement.focus({ preventScroll: true });
   }
   protected follow(id: Id<'note'>) {
@@ -63,14 +62,14 @@ export class NoteInspector {
     const note = this.store.inspected()!.note,
       result = this.parser.resolve({ target, label: null }, note.path, this.store.snapshot().notes);
     if (result.kind === 'missing' && this.details().resources.some((entry) => entry.wikiTarget === target)) {
-      this.message.set('Adjunto de la bóveda: ' + target);
+      this.feedback.notify('Adjunto de la bóveda: ' + target);
       return;
     }
     this.followResolved(result, target);
   }
   private followResolved(result: WikiResolution, target: string) {
     if (result.kind === 'found') this.follow(result.id);
-    else this.message.set(this.statuses[result.kind] + ': ' + target);
+    else this.feedback.notify(this.statuses[result.kind] + ': ' + target);
   }
   protected link(event: MouseEvent) {
     const anchor = (event.target as Element).closest('a');
@@ -86,7 +85,7 @@ export class NoteInspector {
       this.resolve(target);
       return;
     }
-    this.message.set('Referencia: ' + href);
+    this.feedback.notify('Referencia: ' + href);
   }
   protected close(event: Event) {
     event.stopPropagation();

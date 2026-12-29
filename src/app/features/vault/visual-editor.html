@@ -1,6 +1,6 @@
 <div class="visual-toolbar" role="group" aria-label="Formato visual">
   <button type="button" class="icon-btn" aria-label="Insertar imagen visual" title="Insertar imagen" (click)="imageFile.click()"><cv-icon name="inspiration" [size]="17"/></button><input hidden #imageFile type="file" accept="image/png,image/jpeg,image/webp" (change)="insertImage(imageFile.files?.[0]);imageFile.value=''"/>
-  <select #style aria-label="Estilo del párrafo" (change)="heading(style.value)">
+  <select #style aria-label="Estilo del párrafo" cvConfirm="Cambiar estilo del párrafo" [cvPrevious]="level()" (cvExecute)="heading(style.value)">
     @for (size of levels; track size) {
       <option [value]="size" [selected]="level() === size">{{ size ? 'Título ' + size : 'Párrafo' }}</option>
     }
@@ -14,7 +14,7 @@
       [disabled]="!enabled(tool[0])"
       [attr.aria-pressed]="tool[0] === 'undo' || tool[0] === 'redo' ? null : active(tool[0])"
       (mousedown)="$event.preventDefault()"
-      (click)="run(tool[0])"
+      [cvConfirm]="tool[2]" [cvDetail]="path()" (cvExecute)="run(tool[0])"
     >
       <cv-icon [name]="tool[1]" [size]="17" />
     </button>
@@ -25,7 +25,7 @@
     title="Añadir párrafo al final"
     aria-label="Añadir párrafo al final"
     (mousedown)="$event.preventDefault()"
-    (click)="append()"
+    cvConfirm="Añadir párrafo" [cvDetail]="path()" (cvExecute)="append()"
   >
     <cv-icon name="plus" [size]="17" />
   </button>
@@ -56,7 +56,7 @@
     }
     <div class="workbar">
       <button class="secondary" type="button" (click)="close()">Cancelar</button
-      ><button type="submit" class="primary" [disabled]="!!blockError()">Aplicar bloque</button>
+      ><button type="submit" class="primary" [disabled]="!!blockError()">{{draft()?'Aplicar bloque':'Eliminar bloque'}}</button>
     </div>
   </form>
 </dialog>

@@ -1,9 +1,11 @@
 import { computed, DOCUMENT, effect, inject, Injectable, signal } from '@angular/core';
 import { ThemeId } from '../models/shell';
 import { ShellConfigStore } from '../state/shell-config.store';
+import { ActionFeedback } from '../state/action-feedback';
 
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
+  private readonly feedback = inject(ActionFeedback);
   private readonly store = inject(ShellConfigStore);
   private readonly root = inject(DOCUMENT).documentElement;
   readonly theme = computed(() => this.store.config().theme);
@@ -43,5 +45,24 @@ export class ThemeService {
       this.draft.set(null);
       if (!result.ok) this.opacityError.set('No se pudo guardar la opacidad.');
     });
+  }
+  confirmGlassOpacity(): void {
+    const value = this.pending,
+      ticket = this.serial;
+    if (value === null || this.feedback.pending()) return;
+    this.feedback.ask(
+      {
+        title: 'Guardar opacidad',
+        detail: `Opacidad del cristal: ${Math.round(value * 100)} %.`,
+        valid: () => ticket === this.serial && this.pending === value,
+        cancel: () => {
+          if (ticket === this.serial) {
+            this.pending = null;
+            this.draft.set(null);
+          }
+        },
+      },
+      () => this.commitGlassOpacity(),
+    );
   }
 }

@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { parentOf } from '../../core/services/markdown-parser.service';
 import { IconComponent } from '../../shared/ui/icon';
+import { ConfirmAction } from '../../shared/directives/confirm-action';
 import {
   ContextRequest,
   ExplorerStore,
@@ -23,7 +24,7 @@ import { inBranch, leafName } from './folder-tree';
 
 @Component({
   selector: 'cv-organize-dialog',
-  imports: [IconComponent],
+  imports: [IconComponent, ConfirmAction],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './organize-dialog.html',
   styleUrl: './organize-dialog.css',

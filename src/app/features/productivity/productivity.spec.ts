@@ -6,6 +6,7 @@ import { emptyVault, newNote } from '../../core/models/vault';
 import { commands } from './commands';
 import { ToolDialog } from './tool-dialog';
 import { GlobalTools } from '../../core/state/global-tools';
+import { ActionFeedback } from '../../core/state/action-feedback';
 import { ThemeService } from '../../core/services/theme.service';
 import { CLOCK, PomodoroService } from '../../core/services/pomodoro.service';
 import {
@@ -113,6 +114,11 @@ describe('productividad', () => {
       (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('[role=option]'),
     );
     buttons.find((option) => option.textContent?.includes('Cambiar tema'))!.click();
+    const feedback = TestBed.inject(ActionFeedback), request = feedback.pending();
+    expect(request?.title).toBe('Cambiar tema');
+    expect(setTheme).not.toHaveBeenCalled();
+    feedback.decide(request, true);
+    feedback.decide(request, true);
     await fixture.whenStable();
     expect(setTheme).toHaveBeenCalledExactlyOnceWith('violet');
     expect(theme.theme()).toBe('violet');

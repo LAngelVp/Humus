@@ -5,11 +5,13 @@ import { Note, uid, VaultSnapshot } from '../../core/models/vault';
 import { derivePieces } from '../../core/services/notes.service';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
 import { ActionProgress } from '../../core/state/action-progress';
+import { ActionFeedback } from '../../core/state/action-feedback';
+import { ConfirmAction } from '../../shared/directives/confirm-action';
 import { IconComponent } from '../../shared/ui/icon';
 
 @Component({
   selector: 'cv-creator-panel',
-  imports: [IconComponent, RouterLink],
+  imports: [IconComponent, RouterLink, ConfirmAction],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<section class="creator" aria-label="Producción de la nota">
       <details>
@@ -25,27 +27,27 @@ import { IconComponent } from '../../shared/ui/icon';
                   [attr.aria-label]="'Toma completada: ' + shot.text"
                   [checked]="shot.done"
                   [disabled]="busy()"
-                  (change)="toggle(shot)"
+                  cvConfirm="Actualizar toma" [cvDetail]="shot.text" [cvPrevious]="shot.done" (cvExecute)="toggle(shot)"
                 /><input
                   #shotText
                   maxlength="400"
                   [value]="shot.text"
                   [attr.aria-label]="'Texto de toma: ' + shot.text"
-                  (change)="rename(shot, shotText)"
+                  cvConfirm="Renombrar toma" [cvPrevious]="shot.text" (cvExecute)="rename(shot, shotText)"
                 /><button
                   type="button"
                   class="icon-btn"
                   [disabled]="busy()"
                   [attr.aria-label]="'Quitar toma: ' + shot.text"
                   title="Quitar toma"
-                  (click)="drop(shot)"
+                  cvConfirm="Quitar toma" cvDanger [cvDetail]="'Se eliminará «'+shot.text+'» de la lista B-Roll.'" (cvExecute)="drop(shot)"
                 >
                   <cv-icon name="remove" [size]="15" />
                 </button>
               </li>
             }
           </ul>
-          <form class="workbar" (submit)="$event.preventDefault(); add(newShot)">
+          <form class="workbar" cvConfirm="Añadir toma" [cvDetail]="newShot" (cvExecute)="add(newShot)">
             <label
               >Nueva toma<input
                 #newShot
@@ -61,7 +63,7 @@ import { IconComponent } from '../../shared/ui/icon';
         }
       </details>
       <div class="derive">
-        <button type="button" class="secondary" [disabled]="busy()" (click)="derive()">
+        <button type="button" class="secondary" [disabled]="busy()" cvConfirm="Derivar piezas" [cvDetail]="'Crear las piezas que falten para «'+note().title+'»: tres Shorts/Reels y un hilo de X.'" (cvExecute)="derive()">
           <cv-icon name="pipeline" [size]="16" />Derivar piezas
         </button>
         @if (children().length) {
@@ -127,6 +129,7 @@ import { IconComponent } from '../../shared/ui/icon';
   `,
 })
 export class CreatorPanel {
+  private readonly feedback = inject(ActionFeedback);
   private readonly actions = inject(ActionProgress);
   readonly note = input.required<Note>();
   readonly prepare = input.required<() => Promise<boolean>>();
@@ -195,8 +198,7 @@ export class CreatorPanel {
       field.value = shot.text;
   }
   protected drop(shot: Shot) {
-    if (window.confirm(`¿Quitar la toma «${shot.text}»?`))
-      void this.change('Eliminando toma…', (rows) => rows.filter((item) => item.id !== shot.id));
+    void this.change('Eliminando toma…', (rows) => rows.filter((item) => item.id !== shot.id));
   }
   protected async derive() {
     let count = 0;
@@ -207,6 +209,6 @@ export class CreatorPanel {
         return next;
       })
     )
-      this.message.set(count ? `Piezas creadas: ${count}.` : 'Las cuatro piezas ya están vinculadas.');
+      this.feedback.notify(count ? `Piezas creadas: ${count}.` : 'Las cuatro piezas ya están vinculadas.');
   }
 }

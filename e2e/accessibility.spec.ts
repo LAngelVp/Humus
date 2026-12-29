@@ -1,3 +1,4 @@
+import { command } from '../testing/confirm-action';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, Page } from '@playwright/test';
 import { PNG } from 'pngjs';
@@ -193,7 +194,7 @@ test('reflujo de todos los módulos con títulos, rutas y contenido largos', asy
     if (route.startsWith('/calendario')) {
       const [width, height] = sizes[0];
       await page.setViewportSize({ width, height });
-      await page.getByRole('button', { name: 'Semana', exact: true }).click();
+      await command(page.getByRole('button', { name: 'Semana', exact: true }), "Usar vista semanal");
       const days = page.locator('.calendar-grid section');
       await expect(days).toHaveCount(7);
       const event = days.last().getByRole('button', { name: title, exact: true });
@@ -277,7 +278,7 @@ test('temas, contraste renderizado, foco y lector virtual sobre el DOM real', as
   for (const theme of ['crimson', 'violet']) {
     if (theme === 'violet') {
       await page.getByRole('button', { name: 'Configuración', exact: true }).click();
-      await page.getByRole('button', { name: 'Violeta', exact: true }).click();
+      await command(page.getByRole('button', { name: 'Violeta', exact: true }), "Cambiar tema");
       await axe(page);
       await page.keyboard.press('Escape');
     }
@@ -325,7 +326,7 @@ test('zoom de página y reflujo a 200% sin desbordamiento ni controles superpues
     const trigger = page.getByRole('button', { name: 'Configuración', exact: true });
     await trigger.click();
     const panel = page.getByRole('dialog', { name: 'Configuración' });
-    await panel.getByRole('button', { name: theme, exact: true }).click();
+    await command(panel.getByRole('button', { name: theme, exact: true }), "Cambiar tema");
     expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();

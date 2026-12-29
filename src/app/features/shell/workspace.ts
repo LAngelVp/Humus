@@ -11,13 +11,14 @@ import { GlobalTools } from '../../core/state/global-tools';
 import { ShellConfigStore } from '../../core/state/shell-config.store';
 import { ActionProgress } from '../../core/state/action-progress';
 import { RevealDirective } from '../../shared/directives/reveal';
+import { ConfirmAction } from '../../shared/directives/confirm-action';
 import { IconComponent } from '../../shared/ui/icon';
 import { SettingsPanel } from './settings-panel';
 import {ActivityHeatmap} from './activity-heatmap';
 
 @Component({
   selector: 'cv-workspace',
-  imports: [IconComponent, SettingsPanel, RevealDirective, RouterLink, ToolButtons,ActivityHeatmap],
+  imports: [IconComponent, SettingsPanel, RevealDirective, RouterLink, ToolButtons,ActivityHeatmap, ConfirmAction],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './workspace.html',
   styleUrl: './workspace.css',

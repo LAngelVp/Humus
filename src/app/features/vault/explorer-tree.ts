@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { parentOf } from '../../core/services/markdown-parser.service';
 import { IconComponent } from '../../shared/ui/icon';
+import { ActionFeedback } from '../../core/state/action-feedback';
 import { ExplorerItem } from './folder-operations';
 import { inBranch, noteCount } from './folder-tree';
 import { ContextRequest, ExplorerStore, folderIcon, TreeLine } from './explorer-store';
@@ -23,6 +24,7 @@ import { ContextRequest, ExplorerStore, folderIcon, TreeLine } from './explorer-
   styleUrl: './explorer-tree.css',
 })
 export class ExplorerTree {
+  private readonly feedback = inject(ActionFeedback);
   readonly context = output<ContextRequest>();
   protected readonly store = inject(ExplorerStore);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -41,7 +43,16 @@ export class ExplorerTree {
   protected drop(event: CdkDragDrop<TreeLine, unknown, ExplorerItem>) {
     const data = event.item.data;
     if (event.container === event.previousContainer || event.container.data.item.kind !== 'folder') return;
-    void this.store.move(data, event.container.data.path);
+    const destination = event.container.data.path,
+      revision = this.store.revision();
+    this.feedback.ask(
+      {
+        title: 'Mover a carpeta',
+        detail: `${this.store.pathOf(data)} → ${destination || 'Bóveda'}`,
+        valid: () => this.store.revision() === revision,
+      },
+      () => void this.store.move(data, destination, undefined, revision),
+    );
   }
   protected select(line: TreeLine) {
     this.focus.set(line.key);

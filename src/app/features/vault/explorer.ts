@@ -24,10 +24,12 @@ import { OrganizeDialog } from './organize-dialog';
 import { noteCount } from './folder-tree';
 import { ExplorerActions } from './explorer-actions';
 import { NoteInspector } from './note-inspector';
+import { ConfirmAction } from '../../shared/directives/confirm-action';
 
 @Component({
   imports: [
     PageHead,
+    ConfirmAction,
     RouterLink,
     IconComponent,
     ExplorerTree,

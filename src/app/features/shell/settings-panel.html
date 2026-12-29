@@ -6,30 +6,30 @@
   <div class="panel-body">
     <section><h3>Perfil del espacio</h3>
       <div class="preset-grid">@for (preset of presets; track preset.id) {
-        <button type="button" [attr.aria-pressed]="store.preset()?.id === preset.id" (click)="store.applyPreset(preset.id)">{{ preset.label }}</button>
+        <button type="button" [attr.aria-pressed]="store.preset()?.id === preset.id" cvConfirm="Aplicar perfil del espacio" [cvDetail]="preset.label" (cvExecute)="store.applyPreset(preset.id)">{{ preset.label }}</button>
       }</div>
       @if (!store.preset()) { <small class="muted">Personalizado</small> }
     </section>
     <section><div class="flex items-center justify-between"><h3>Secciones</h3><span class="micro">{{store.visible().length}} / 5</span></div>
-      <div cdkDropList (cdkDropListDropped)="store.move($event.previousIndex, $event.currentIndex)">
+      <div cdkDropList (cdkDropListDropped)="move($event.previousIndex, $event.currentIndex)">
         @for (section of store.sections(); track section.id; let position = $index) {
           <div class="section-row" cdkDrag cdkDragPreviewContainer="parent">
             <span class="handle" cdkDragHandle title="Arrastrar sección"><cv-icon name="drag" [size]="15" /></span>
             <span class="row-name">{{info[section.id].title}}</span>
-            <button type="button" class="step" [attr.aria-label]="'Subir ' + info[section.id].title" title="Subir" [disabled]="position === 0" (click)="store.move(position, position - 1)"><cv-icon name="up" [size]="15" /></button>
-            <button type="button" class="step" [attr.aria-label]="'Bajar ' + info[section.id].title" title="Bajar" [disabled]="position === 4" (click)="store.move(position, position + 1)"><cv-icon name="down" [size]="15" /></button>
-            <button class="switch" type="button" role="switch" [attr.data-toggle]="section.id" [attr.aria-label]="info[section.id].title" [title]="info[section.id].title" [attr.aria-checked]="section.enabled" (click)="store.toggle(section.id)"><span></span></button>
+            <button type="button" class="step" [attr.aria-label]="'Subir ' + info[section.id].title" title="Subir" [disabled]="position === 0" (click)="move(position, position - 1)"><cv-icon name="up" [size]="15" /></button>
+            <button type="button" class="step" [attr.aria-label]="'Bajar ' + info[section.id].title" title="Bajar" [disabled]="position === 4" (click)="move(position, position + 1)"><cv-icon name="down" [size]="15" /></button>
+            <button class="switch" type="button" role="switch" [attr.data-toggle]="section.id" [attr.aria-label]="info[section.id].title" [title]="info[section.id].title" [attr.aria-checked]="section.enabled" [cvConfirm]="section.enabled?'Ocultar sección':'Habilitar sección'" [cvDetail]="info[section.id].title" (cvExecute)="store.toggle(section.id)"><span></span></button>
           </div>
         }
       </div>
     </section>
     <section><h3>Apariencia</h3><div class="theme-options">
-      <button type="button" [attr.aria-pressed]="theme.theme() === 'crimson'" (click)="theme.setTheme('crimson')"><i class="swatch crimson"></i>Carmesí</button>
-      <button type="button" [attr.aria-pressed]="theme.theme() === 'violet'" (click)="theme.setTheme('violet')"><i class="swatch violet"></i>Violeta</button>
+      <button type="button" [attr.aria-pressed]="theme.theme() === 'crimson'" cvConfirm="Cambiar tema" cvDetail="Carmesí" (cvExecute)="theme.setTheme('crimson')"><i class="swatch crimson"></i>Carmesí</button>
+      <button type="button" [attr.aria-pressed]="theme.theme() === 'violet'" cvConfirm="Cambiar tema" cvDetail="Violeta" (cvExecute)="theme.setTheme('violet')"><i class="swatch violet"></i>Violeta</button>
     </div><label class="range-label" for="glass-range">Opacidad del cristal <output for="glass-range">{{(theme.glassOpacity() * 100).toFixed(0)}}%</output></label>
-    <input id="glass-range" #opacity type="range" min="2" max="12" step="1" [value]="theme.glassOpacity() * 100" [attr.aria-valuetext]="(theme.glassOpacity() * 100).toFixed(0)+'%'" (input)="theme.previewGlassOpacity(opacity.valueAsNumber / 100)" (change)="theme.commitGlassOpacity()" (blur)="theme.commitGlassOpacity()">@if(theme.opacityError()){<p role="alert">{{theme.opacityError()}}</p>}</section>
+    <input id="glass-range" #opacity type="range" min="2" max="12" step="1" [value]="theme.glassOpacity() * 100" [attr.aria-valuetext]="(theme.glassOpacity() * 100).toFixed(0)+'%'" (input)="theme.previewGlassOpacity(opacity.valueAsNumber / 100)" (change)="theme.confirmGlassOpacity()" (blur)="theme.confirmGlassOpacity()">@if(theme.opacityError()){<p role="alert">{{theme.opacityError()}}</p>}</section>
     <section><h3>Movimiento</h3><div class="motion-options">@for (level of levels; track level.value) {
-      <button type="button" [attr.aria-pressed]="store.config().motion === level.value" (click)="store.setMotion(level.value)">{{level.label}}</button>
+      <button type="button" [attr.aria-pressed]="store.config().motion === level.value" cvConfirm="Cambiar movimiento" [cvDetail]="level.label" (cvExecute)="store.setMotion(level.value)">{{level.label}}</button>
     }</div>@if (scroll.effectiveMotion() !== store.config().motion) { <small class="muted">Reducido por el sistema</small> }</section>
     <section><cv-sync-panel #backupPanel /></section>
     @if(openPanel()){<section aria-labelledby="github-sync-heading"><cv-github-sync (backupRequested)="backupPanel.download()"/></section>}

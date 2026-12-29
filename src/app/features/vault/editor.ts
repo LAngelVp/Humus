@@ -13,6 +13,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Id, Note, now } from '../../core/models/vault';
+import { writeNote } from '../../core/adapters/markdown-file';
 import { imageHref } from '../../core/models/vault-image';
 import { NoteHistory } from './note-history';
 import { CreatorPanel } from './creator-panel';
@@ -26,6 +27,8 @@ import {
 import { NotesService, templates } from '../../core/services/notes.service';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
 import { ActionProgress } from '../../core/state/action-progress';
+import { ActionFeedback } from '../../core/state/action-feedback';
+import { ConfirmAction } from '../../shared/directives/confirm-action';
 import { PendingAction } from '../../shared/directives/pending-action';
 import { PageHead } from '../../shared/ui/feature-page';
 import { IconComponent } from '../../shared/ui/icon';
@@ -59,12 +62,14 @@ import { VisualEditor, type VisualEdit } from './visual-editor';
     NoteHistory,
     CreatorPanel,
     PendingAction,
+    ConfirmAction,
   ],
   providers: [DiagramRenderer],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './editor.html',
 })
 export class Editor {
+  private readonly feedback = inject(ActionFeedback);
   private readonly progress = inject(ActionProgress);
   protected readonly sync = inject(VaultSyncService);
   private readonly route = inject(ActivatedRoute);
@@ -118,24 +123,32 @@ export class Editor {
       source: this.body(),
       range: { start: area.selectionStart, end: area.selectionEnd },
     };
-    return this.progress.run(
-      'Insertando imagen…',
-      async () => {
-        try {
-          const img = await this.sync.stageImage(file);
-          if (!area.isConnected) return;
-          const markdown = `![${img.label}](${imageHref(img.path, note.path)})`;
-          this.insertion = saved;
-          this.insertPreparedBlock({
-            markdown,
-            block: false,
-            focus: { start: markdown.length, end: markdown.length },
-          });
-        } catch (error) {
-          this.blockNotice.set(error instanceof Error ? error.message : 'No se pudo guardar la imagen.');
-        }
+    this.feedback.ask(
+      {
+        title: 'Insertar imagen',
+        detail: `${file.name} → ${saved.path}`,
+        valid: () => area.isConnected && this.note()?.id === saved.id && this.body() === saved.source,
       },
-      `editor:image:${note.id}:${saved.range.start}:${file.name}:${file.size}`,
+      () =>
+        void this.progress.run(
+          'Insertando imagen…',
+          async () => {
+            try {
+              const img = await this.sync.stageImage(file);
+              if (!area.isConnected) return;
+              const markdown = `![${img.label}](${imageHref(img.path, note.path)})`;
+              this.insertion = saved;
+              this.insertPreparedBlock({
+                markdown,
+                block: false,
+                focus: { start: markdown.length, end: markdown.length },
+              });
+            } catch (error) {
+              this.blockNotice.set(error instanceof Error ? error.message : 'No se pudo guardar la imagen.');
+            }
+          },
+          `editor:image:${note.id}:${saved.range.start}:${file.name}:${file.size}`,
+        ),
     );
   }
   protected readonly views = [
@@ -237,8 +250,20 @@ export class Editor {
       selected = area.value.slice(range.start, range.end);
     this.insertion = { id: note.id, path: note.path, source: this.body(), range };
     this.blockNotice.set('');
-    if (tool === 'task' || tool === 'quote') this.applyBlock(textBlock(tool, selected));
-    else this.tools()?.open(tool, selected);
+    if (tool === 'task' || tool === 'quote') {
+      const saved = this.insertion;
+      this.feedback.ask(
+        {
+          title: tool === 'task' ? 'Insertar tarea' : 'Insertar cita',
+          detail: note.path,
+          valid: () => this.insertion === saved && this.body() === saved.source,
+          cancel: () => {
+            this.insertion = undefined;
+          },
+        },
+        () => this.applyBlock(textBlock(tool, selected)),
+      );
+    } else this.tools()?.open(tool, selected);
   }
   protected applyBlock(part: MarkdownSnippet) {
     void this.progress.run('Insertando bloque…', () => this.insertPreparedBlock(part));
@@ -383,30 +408,38 @@ export class Editor {
     }
   }
   protected async rebase() {
+    const before = this.note(),
+      vault = this.sync.snapshot().vaultId,
+      edits = this.editNumber;
+    if (!before) return;
     return this.progress.run(
       'Revisando guardado…',
       async () => {
-        await this.sync.refresh();
-        const note = this.note();
-        if (note && window.confirm('¿Mantener el borrador y reemplazar la versión actual?')) {
-          this.original = note;
-          this.revision = this.sync.state().revision;
-          await this.flush();
+        const result = await this.sync.refresh(),
+          current = this.note();
+        if (this.lifetime.destroyed) return;
+        if (
+          !result.ok ||
+          !current ||
+          current.id !== before.id ||
+          current.path !== before.path ||
+          this.sync.snapshot().vaultId !== vault ||
+          this.editNumber !== edits ||
+          writeNote(current) !== writeNote(before)
+        ) {
+          this.message.set('No se pudo confirmar la misma versión. Se conserva el borrador.');
+          return;
         }
+        this.original = current;
+        this.revision = this.sync.state().revision;
+        await this.flush();
       },
-      'note:rebase:' + this.note()?.id,
+      'note:rebase:' + before.id,
     );
   }
   protected async remove() {
     const note = this.note();
-    if (
-      !note ||
-      this.progress.isPending('note:delete:' + note.id) ||
-      !window.confirm(
-        `¿Eliminar «${note.path}», incluido su borrador? Se conservarán las piezas y los adjuntos.`,
-      )
-    )
-      return;
+    if (!note || this.progress.isPending('note:delete:' + note.id)) return;
     return this.progress.run(
       'Eliminando nota…',
       async () => {
@@ -421,6 +454,7 @@ export class Editor {
         }
         this.dirty.set(false);
         await this.router.navigate(['/boveda'], { queryParams: { carpeta: parentOf(note.path) } });
+        this.feedback.notify(`Nota eliminada: ${note.title}.`);
       },
       'note:delete:' + note.id,
     );
@@ -447,8 +481,7 @@ export class Editor {
     );
   }
   protected applyTemplate(body: string) {
-    if (!this.body() || window.confirm('¿Reemplazar el contenido actual por la plantilla?'))
-      void this.progress.run('Aplicando plantilla…', () => this.change('body', body));
+    void this.progress.run('Aplicando plantilla…', () => this.change('body', body));
   }
   protected async wiki(event: MouseEvent) {
     const anchor = (event.target as Element).closest('a');
@@ -458,7 +491,7 @@ export class Editor {
       const note = this.note();
       if (note) {
         try {
-          this.blockNotice.set(
+          this.feedback.notify(
             'Adjunto de la bóveda: ' + attachmentPath(decodeURIComponent(href), note.path),
           );
         } catch {
@@ -484,7 +517,7 @@ export class Editor {
           result.kind === 'missing' &&
           this.parsed().resources.some((entry) => entry.wikiTarget === target)
         ) {
-          this.blockNotice.set('Adjunto de la bóveda: ' + target);
+          this.feedback.notify('Adjunto de la bóveda: ' + target);
           return;
         }
         if (result.kind === 'found') await this.open(result.id);
@@ -495,13 +528,28 @@ export class Editor {
             this.note()?.path ?? null,
           );
           if (path) {
-            const id = await this.notes.create(
-              target.split('/').at(-1)!.replace(/\.md$/i, ''),
-              '',
-              'Inbox',
-              path,
+            const revision = this.sync.state().revision;
+            this.feedback.ask(
+              {
+                title: 'Crear nota enlazada',
+                detail: path,
+                valid: () => !this.lifetime.destroyed && this.sync.state().revision === revision,
+              },
+              () =>
+                void this.progress.run(
+                  'Creando nota…',
+                  async () => {
+                    const id = await this.notes.create(
+                      target.split('/').at(-1)!.replace(/\.md$/i, ''),
+                      '',
+                      'Inbox',
+                      path,
+                    );
+                    if (id) await this.open(id);
+                  },
+                  'wiki:create:' + path,
+                ),
             );
-            if (id) await this.open(id);
           }
         } else this.message.set('Destino de nota no válido.');
       },

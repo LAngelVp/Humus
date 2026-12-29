@@ -5,6 +5,7 @@ import { MarkdownParserService, parentOf, ParsedMarkdown } from '../../core/serv
 import { NotesService, templates } from '../../core/services/notes.service';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
 import { ActionProgress } from '../../core/state/action-progress';
+import { ActionFeedback } from '../../core/state/action-feedback';
 import { applyBatch, BatchAction } from './bulk-notes';
 import { indexInsights, matchesFacets, noFacets, NoteFacets } from './note-insights';
 import {
@@ -69,6 +70,7 @@ interface BodySummary {
 
 @Injectable()
 export class ExplorerStore {
+  private readonly feedback = inject(ActionFeedback);
   private readonly actions = inject(ActionProgress);
   private readonly sync = inject(VaultSyncService);
   private readonly parser = inject(MarkdownParserService);
@@ -256,7 +258,7 @@ export class ExplorerStore {
     const info = this.router.currentNavigation()?.extras.info;
     if (info && typeof info === 'object' && 'savedNoteId' in info) {
       const saved = this.snapshot().notes.find(note => note.id === info.savedNoteId);
-      if (saved) this.notice.set(`Nota guardada: ${saved.title}. ${this.syncLabel()}.`);
+      if (saved) this.feedback.notify(`Nota guardada: ${saved.title}. ${this.syncLabel()}.`);
     }
   }
   private reveal(path: string) {
@@ -358,7 +360,8 @@ export class ExplorerStore {
             ? 'La revisión cambió. Revisa la bóveda y reintenta.'
             : 'No se pudo guardar: ' + this.sync.label(),
         );
-      this.notice.set(this.sync.label());
+      this.notice.set('');
+      this.feedback.notify(this.sync.label());
       return true;
     } catch (error) {
       this.notice.set(error instanceof Error ? error.message : 'Operación no disponible.');

@@ -86,11 +86,13 @@ Vitest comprueba la lógica y los servicios. Playwright prueba Chromium de escri
 
 ## Persistencia
 
+Humus pide confirmación dentro de la aplicación antes de ejecutar comandos como guardar, eliminar, mover, exportar o sincronizar. El modal identifica el destino; **Cancelar** o **Escape** no ejecutan el comando. Los formularios de revisión de carpetas, lotes y versiones sirven como su propia confirmación. Los avisos breves aparecen como notificaciones descartables, sin tomar el foco. Navegar, escribir y autoguardar no requieren confirmación. Los selectores de archivo y los permisos del sistema (por ejemplo, el micrófono) siguen perteneciendo al navegador.
+
 Al crear, editar, guardar, eliminar, mover, copiar, importar, exportar o sincronizar, aparece un único indicador en el centro de la pantalla con el nombre de la acción, también sobre los diálogos. No toma el foco ni impide seguir escribiendo. El autoguardado, los filtros locales y la sincronización automática no lo activan. Con movimiento reducido se mantiene el indicador sin giro.
 
 En el editor, **Guardar nota** muestra progreso y vuelve a la carpeta de la nota tras confirmar el guardado. El **autoguardado** guarda el borrador sin sacarte de la pantalla. Si GitHub o la carpeta no confirman, hay un conflicto, falta espacio o sigues escribiendo mientras se guarda, el editor permanece abierto. En **Solo local** se confirma la copia del navegador, no un archivo en disco ni una subida a GitHub.
 
-**Configuración → Apariencia → Opacidad del cristal** previsualiza el cambio en el panel, la cápsula y las tarjetas. Al terminar el gesto se guarda el porcentaje en la configuración de la bóveda.
+**Configuración → Apariencia → Opacidad del cristal** previsualiza el cambio en el panel, la cápsula y las tarjetas. Al terminar el gesto puedes confirmar el porcentaje o cancelar para volver al anterior.
 
 Configuración → Carpeta y respaldo permite trabajar solo en el navegador, vincular una carpeta local o exportar/importar la bóveda completa. Las preferencias sobreviven a la recarga. Una carpeta de OneDrive o iCloud funciona si su cliente la expone como directorio local. «Guardado en carpeta» no confirma replicación en la nube.
 

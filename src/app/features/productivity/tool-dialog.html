@@ -61,7 +61,7 @@
     <button
       class="primary"
       [disabled]="busy()||(!text().trim()&&!title().trim()&&!speech.interimText())"
-      (click)="capture()"
+      cvConfirm="Guardar captura en Inbox" [cvDetail]="title()||text().slice(0,64)" (cvExecute)="capture()"
     >
       Guardar en Inbox</button
     ><button class="secondary" (click)="close()">Cancelar</button>
@@ -73,12 +73,11 @@
     <button
       class="primary"
       data-clock-action
-      (click)="clock(timer.timer().clock.status==='running'?'pause':'start')"
+      [cvConfirm]="timer.timer().clock.status==='running'?'Pausar Pomodoro':timer.timer().clock.status==='paused'?'Reanudar Pomodoro':'Iniciar Pomodoro'" (cvExecute)="clock(timer.timer().clock.status==='running'?'pause':'start')"
     >
       {{timer.timer().clock.status==='running'?'Pausar':timer.timer().clock.status==='paused'?'Reanudar':'Iniciar'}}</button
-    ><button class="secondary" (click)="clock('reset')">Restablecer</button>
+    ><button class="secondary" cvDanger cvConfirm="Restablecer Pomodoro" cvDetail="Se reiniciará el intervalo en curso." (cvExecute)="clock('reset')">Restablecer</button>
   </div>
   <p>{{timer.timer().completedFocusIds.length}} sprints completados</p>
   }
 </dialog>
-<span class="sr-only" role="status">{{notice()}}</span>

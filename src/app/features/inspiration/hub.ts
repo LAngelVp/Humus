@@ -4,12 +4,14 @@ import { ActivatedRoute } from '@angular/router';
 import { Id, InspirationLink, Platform } from '../../core/models/vault';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
 import { ActionProgress } from '../../core/state/action-progress';
+import { ActionFeedback } from '../../core/state/action-feedback';
+import { ConfirmAction } from '../../shared/directives/confirm-action';
 import { PageHead } from '../../shared/ui/feature-page';
 import { classify, CurationService, platforms } from './curation';
 import { LinkCard } from './link-card';
 
 @Component({
-  imports: [PageHead, LinkCard],
+  imports: [PageHead, LinkCard, ConfirmAction],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './hub.html',
   styles: `
@@ -58,7 +60,7 @@ export class Hub {
   protected readonly platform = signal('');
   protected readonly collection = signal('');
   protected readonly favorites = signal(false);
-  protected readonly message = signal('');
+  private readonly feedback = inject(ActionFeedback);
   protected readonly names = platforms;
   protected readonly platforms = Object.keys(platforms) as Platform[];
   protected readonly selectedId = signal<string | null>(this.route.snapshot.queryParamMap.get('enlace'));
@@ -95,12 +97,12 @@ export class Hub {
       'link:add:' + url,
     );
     if (!result) {
-      this.message.set('No se pudo guardar la URL.');
+      this.feedback.notify('No se pudo guardar la URL.');
       return;
     }
     this.selectedId.set(result.id);
     this.raw.set('');
-    this.message.set(result.duplicate ? 'Ya existe. Ficha abierta.' : 'Enlace guardado.');
+    this.feedback.notify(result.duplicate ? 'Ya existe. Ficha abierta.' : 'Enlace guardado.');
   }
   protected setView(inspirationView: 'bento' | 'carousel') {
     void this.actions.run(
@@ -148,21 +150,29 @@ export class Hub {
       () => this.service.update(item.id, { title: title.trim(), adaptationNotes }),
       'link:save:' + item.id,
     );
-    this.message.set(result.ok ? 'Ficha guardada.' : 'No guardado.');
+    this.feedback.notify(result.ok ? 'Ficha guardada.' : 'No guardado.');
   }
-  protected async remove(item: InspirationLink) {
+  protected remove(item: InspirationLink) {
+    this.feedback.ask(
+      {
+        title: 'Eliminar enlace',
+        detail: `Se eliminará «${item.title}» y se desvinculará de sus piezas.`,
+        danger: true,
+        valid: () =>
+          this.sync.snapshot().links.find((link) => link.id === item.id)?.updatedAt === item.updatedAt,
+      },
+      () => void this.removeLink(item),
+    );
+  }
+  private async removeLink(item: InspirationLink) {
     const key = 'link:delete:' + item.id;
-    if (
-      this.actions.isPending(key) ||
-      !window.confirm(`¿Eliminar el enlace «${item.title}» y desvincularlo de sus piezas?`)
-    )
-      return;
+    if (this.actions.isPending(key)) return;
     const result = await this.actions.run('Eliminando enlace…', () => this.service.remove(item.id), key);
     if (result.ok && this.selectedId() === item.id) this.selectedId.set(null);
-    this.message.set(result.ok ? 'Enlace eliminado.' : 'No se pudo eliminar el enlace.');
+    this.feedback.notify(result.ok ? 'Enlace eliminado.' : 'No se pudo eliminar el enlace.');
   }
   protected async renameGroup(id: Id<'collection'>, name: string) {
-    this.message.set(
+    this.feedback.notify(
       (await this.actions.run(
         'Renombrando colección…',
         () => this.service.renameCollection(id, name),
@@ -172,20 +182,16 @@ export class Hub {
         : 'No se pudo cambiar el nombre: revisa la colección y evita duplicados.',
     );
   }
-  protected async removeGroup(id: Id<'collection'>, name: string) {
+  protected async removeGroup(id: Id<'collection'>) {
     const key = 'collection:delete:' + id;
-    if (
-      this.actions.isPending(key) ||
-      !window.confirm(`¿Eliminar la colección «${name}»? Sus enlaces se conservarán.`)
-    )
-      return;
+    if (this.actions.isPending(key)) return;
     const result = await this.actions.run(
       'Eliminando colección…',
       () => this.service.removeCollection(id),
       key,
     );
     if (result.ok && this.collection() === id) this.collection.set('');
-    this.message.set(result.ok ? 'Colección eliminada.' : 'No se pudo eliminar la colección.');
+    this.feedback.notify(result.ok ? 'Colección eliminada.' : 'No se pudo eliminar la colección.');
   }
   protected step(container: HTMLElement, delta: number) {
     container.scrollBy({ left: delta * container.clientWidth * 0.8, behavior: 'instant' });

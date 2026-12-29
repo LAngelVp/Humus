@@ -11,12 +11,14 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { HookItem, now, uid } from '../../core/models/vault';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
 import { ActionProgress } from '../../core/state/action-progress';
+import { ActionFeedback } from '../../core/state/action-feedback';
+import { ConfirmAction } from '../../shared/directives/confirm-action';
 import { PageHead } from '../../shared/ui/feature-page';
 import { IconComponent } from '../../shared/ui/icon';
 import { ClipboardService } from './clipboard.service';
 
 @Component({
-  imports: [PageHead, IconComponent, ReactiveFormsModule],
+  imports: [PageHead, IconComponent, ReactiveFormsModule, ConfirmAction],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './resources.html',
   styles: `
@@ -58,7 +60,7 @@ export class Resources {
   protected readonly items = computed(() =>
     this.sync.snapshot().hooks.filter((item) => item.category === this.category()),
   );
-  protected readonly message = signal('');
+  private readonly feedback = inject(ActionFeedback);
   protected readonly editing = signal<{ item: HookItem; revision: number } | null>(null);
   protected readonly name = new FormControl('', { nonNullable: true });
   protected readonly text = new FormControl('', { nonNullable: true });
@@ -119,7 +121,7 @@ export class Resources {
           this.category.set(changes.category);
           this.reset();
         }
-        this.message.set(
+        this.feedback.notify(
           result.ok
             ? edit
               ? 'Recurso actualizado.'
@@ -132,7 +134,7 @@ export class Resources {
   }
   protected async remove(item: HookItem) {
     const key = 'resource:delete:' + item.id;
-    if (this.actions.isPending(key) || !window.confirm(`¿Eliminar el recurso «${item.title}»?`)) return;
+    if (this.actions.isPending(key)) return;
     const result = await this.actions.run(
       'Eliminando recurso…',
       () =>
@@ -143,7 +145,7 @@ export class Resources {
       key,
     );
     if (result.ok && this.editing()?.item.id === item.id) this.reset();
-    this.message.set(result.ok ? 'Recurso eliminado.' : 'No se pudo eliminar el recurso.');
+    this.feedback.notify(result.ok ? 'Recurso eliminado.' : 'No se pudo eliminar el recurso.');
   }
   protected async copy(item: HookItem, element: HTMLElement) {
     if (
@@ -153,7 +155,7 @@ export class Resources {
         'resource:copy:' + item.id,
       )
     ) {
-      this.message.set('Copiado al portapapeles.');
+      this.feedback.notify('Copiado al portapapeles.');
       return;
     }
     const range = document.createRange();
@@ -161,6 +163,6 @@ export class Resources {
     const selection = getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
-    this.message.set('Portapapeles no disponible. Texto seleccionado para copia manual.');
+    this.feedback.notify('Portapapeles no disponible. Texto seleccionado para copia manual.');
   }
 }

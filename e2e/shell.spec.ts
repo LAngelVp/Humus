@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { answer, command } from '../testing/confirm-action';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
@@ -29,21 +30,23 @@ test('panel con teclado, temas, opacidad, presets y recuperación del espacio va
   const trigger = page.getByRole('button', { name: 'Configuración', exact: true });
   await trigger.focus(); await page.keyboard.press('Enter');
   const panel = page.getByRole('dialog', { name: 'Configuración' }); await expect(panel).toBeVisible();
-  await panel.getByRole('button', { name: 'Violeta', exact: true }).click();
+  await command(panel.getByRole('button', { name: 'Violeta', exact: true }), "Cambiar tema");
   await expect(page.locator('html')).toHaveAttribute('data-theme','violet');
   const range = panel.getByRole('slider'); await range.focus(); await page.keyboard.press('End');
+  await answer(page,'Guardar opacidad');
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--glass-opacity').trim())).toBe('0.12');
-  await panel.getByRole('button', { name: 'Producción', exact: true }).click();
+  await command(panel.getByRole('button', { name: 'Producción', exact: true }), "Aplicar perfil del espacio");
   const move = panel.getByRole('button', { name: 'Subir Bóveda de ideas' }); await move.focus(); await page.keyboard.press('Enter');
+  await answer(page,'Mover sección');
   await expect(panel.getByText('Personalizado')).toBeVisible();
   await page.screenshot({ path: info.outputPath('ajustes-violeta.png') });
   await page.keyboard.press('Escape'); await expect(trigger).toBeFocused();
   expect(await page.locator('.destination').evaluateAll(nodes => nodes.map(node => node.id))).toEqual(['vault','pipeline','resources']);
   await trigger.click();
-  for (const name of ['Bóveda de ideas','Pipeline editorial','Banco de hooks']) await panel.getByRole('switch', { name, exact: true }).click();
+  for (const name of ['Bóveda de ideas','Pipeline editorial','Banco de hooks']) await command(panel.getByRole('switch', { name, exact: true }), "Ocultar sección");
   await page.keyboard.press('Escape'); await expect(page.getByRole('heading', { name: 'Tu espacio está vacío' })).toBeVisible();
   await page.getByRole('button', { name: 'Configurar espacio' }).click();
-  await panel.getByRole('button', { name: 'Modo Completo' }).click(); await page.keyboard.press('Escape');
+  await command(panel.getByRole('button', { name: 'Modo Completo' }), "Aplicar perfil del espacio"); await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused(); await expect(page.locator('.destination')).toHaveCount(5);
 });
 
@@ -52,7 +55,7 @@ test('reacciona al movimiento del sistema y a la elección off', async ({ page }
   await expect(page.locator('html')).toHaveAttribute('data-motion','reduced');
   await expect(page.locator('html')).not.toHaveClass(/\blenis\b/);
   await page.getByRole('button', { name: 'Configuración', exact: true }).click();
-  await page.getByRole('button', { name: 'Sin movimiento' }).click(); await page.keyboard.press('Escape');
+  await command(page.getByRole('button', { name: 'Sin movimiento' }), "Cambiar movimiento"); await page.keyboard.press('Escape');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(page.locator('html')).toHaveAttribute('data-motion','off');
   await expect(page.locator('[data-reveal="waiting"]')).toHaveCount(0);
@@ -78,6 +81,7 @@ test('el arrastre reordena sin ocultar ni duplicar módulos', async ({ page }, i
     await page.mouse.move(horizontal, start + 15, { steps: 4 });
     await page.mouse.move(horizontal, end, { steps: 16 }); await page.mouse.up();
   }
+  await answer(page,'Mover sección');
   await expect(rows.nth(3).locator('.row-name')).toHaveText('Bóveda de ideas');
   await page.keyboard.press('Escape');
   expect(await page.locator('.destination').evaluateAll(nodes => nodes.map(node => node.id))).toEqual(['hero','inspiration','resources','vault','pipeline']);
@@ -91,6 +95,7 @@ test('el cristal cambia en el panel y la cápsula durante el gesto y se conserva
   const panel = page.getByRole('dialog', { name: 'Configuración' }),
     range = panel.getByRole('slider');
   await range.press('Home');
+  await answer(page,'Guardar opacidad');
   const colors = () =>
     page.evaluate(() =>
       ['cv-settings dialog', 'header.capsule', '.module-card'].map(
@@ -116,6 +121,8 @@ test('el cristal cambia en el panel y la cápsula durante el gesto y se conserva
   await expect.poll(async () => (await colors()).every((color, index) => color !== before[index])).toBe(true);
   expect(await stored()).toEqual([revision, 0.02]);
   await range.dispatchEvent('change');
+  expect(await stored()).toEqual([revision, 0.02]);
+  await answer(page,'Guardar opacidad');
   await expect.poll(stored).toEqual([revision + 1, 0.12]);
   const after = await colors();
   await page.reload();

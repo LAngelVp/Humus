@@ -7,10 +7,13 @@ import { ShellConfigStore } from '../../core/state/shell-config.store';
 import { IconComponent } from '../../shared/ui/icon';
 import { SyncPanel } from './sync-panel';
 import { GitHubSyncPanel } from './github-sync-panel';
+import { ActionFeedback } from '../../core/state/action-feedback';
+import { ConfirmAction } from '../../shared/directives/confirm-action';
 
-@Component({ selector: 'cv-settings', imports: [CdkDrag, CdkDragHandle, CdkDropList, IconComponent, SyncPanel, GitHubSyncPanel],
+@Component({ selector: 'cv-settings', imports: [CdkDrag, CdkDragHandle, CdkDropList, IconComponent, SyncPanel, GitHubSyncPanel, ConfirmAction],
   templateUrl: './settings-panel.html', styleUrl: './settings-panel.css', changeDetection: ChangeDetectionStrategy.OnPush })
 export class SettingsPanel {
+  private readonly feedback=inject(ActionFeedback);
   protected readonly store = inject(ShellConfigStore);
   protected readonly theme = inject(ThemeService);
   protected readonly scroll = inject(SmoothScrollService);
@@ -26,6 +29,7 @@ export class SettingsPanel {
     { value: 'off', label: 'Sin movimiento' }, { value: 'reduced', label: 'Reducido' }, { value: 'full', label: 'Completo' },
   ];
   constructor() { inject(DestroyRef).onDestroy(() => this.unlock()); }
+  protected move(from:number,to:number){const sections=this.store.sections(),item=sections[from];if(from===to||!item||!sections[to])return;this.feedback.ask({title:'Mover sección',detail:`${this.info[item.id].title}: posición ${to+1}.`,valid:()=>this.store.sections()===sections},()=>this.store.move(from,to));}
   open(trigger: HTMLElement, section?: SectionId): void {
     const dialog = this.element().nativeElement;
     if (dialog.open) return;
@@ -43,7 +47,7 @@ export class SettingsPanel {
   protected onClosed(): void {
     const dialog = this.element().nativeElement, trigger = this.trigger;
     if (dialog.open || !trigger) return;
-    this.theme.commitGlassOpacity();
+    this.theme.confirmGlassOpacity();
     this.openPanel.set(false);
     this.unlock();
     this.trigger = undefined;

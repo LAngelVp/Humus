@@ -36,7 +36,7 @@
         title="Fijar selección"
         aria-label="Fijar selección"
         [disabled]="store.busy()"
-        (click)="pin(true)"
+        cvConfirm="Fijar selección" [cvDetail]="store.selection().size+' notas'" (cvExecute)="pin(true)"
       >
         <cv-icon name="pin" />
       </button>
@@ -46,7 +46,7 @@
         title="Desfijar selección"
         aria-label="Desfijar selección"
         [disabled]="store.busy()"
-        (click)="pin(false)"
+        cvConfirm="Desfijar selección" [cvDetail]="store.selection().size+' notas'" (cvExecute)="pin(false)"
       >
         <cv-icon name="unpin" />
       </button>

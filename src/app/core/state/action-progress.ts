@@ -17,6 +17,10 @@ export class ActionProgress {
     return this.pending.has(key);
   }
 
+  isFinishingDisplay() {
+    return this.active.size === 0 && !!this.caption();
+  }
+
   begin(label: string, lifetime?: DestroyRef): () => void {
     const ticket = Symbol();
     clearTimeout(this.hide);

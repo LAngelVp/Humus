@@ -5,6 +5,8 @@ import { parseISO } from 'date-fns';
 import { Id, PipelineItem, Stage, stages, uid } from '../../core/models/vault';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
 import { ActionProgress } from '../../core/state/action-progress';
+import { ActionFeedback } from '../../core/state/action-feedback';
+import { ConfirmAction } from '../../shared/directives/confirm-action';
 import { PageHead } from '../../shared/ui/feature-page';
 import { IconComponent } from '../../shared/ui/icon';
 import {
@@ -18,7 +20,16 @@ import {
 } from './editorial.service';
 
 @Component({
-  imports: [RouterLink, PageHead, IconComponent, CdkDrag, CdkDragHandle, CdkDropList, CdkDropListGroup],
+  imports: [
+    RouterLink,
+    PageHead,
+    IconComponent,
+    CdkDrag,
+    CdkDragHandle,
+    CdkDropList,
+    CdkDropListGroup,
+    ConfirmAction,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './editorial.html',
   styleUrl: './editorial.css',
@@ -38,7 +49,7 @@ export class Editorial {
   protected readonly selection = computed(() =>
     this.sync.snapshot().pipeline.filter((item) => item.id === this.selectedId()),
   );
-  protected readonly message = signal('');
+  private readonly feedback = inject(ActionFeedback);
   protected readonly view = computed(() => this.sync.snapshot().config.calendarView);
   protected readonly days = computed(() => daysFor(this.cursor(), this.view()));
   protected readonly period = computed(() =>
@@ -79,16 +90,10 @@ export class Editorial {
   }
   protected async remove(item: PipelineItem) {
     const key = 'piece:delete:' + item.id;
-    if (
-      this.actions.isPending(key) ||
-      !window.confirm(
-        `¿Eliminar «${item.title}» del tablero y del calendario, junto con sus tareas? La nota y el enlace vinculados se conservarán.`,
-      )
-    )
-      return;
+    if (this.actions.isPending(key)) return;
     const result = await this.actions.run('Eliminando pieza…', () => this.service.remove(item.id), key);
     if (result.ok && this.selectedId() === item.id) this.selectedId.set(null);
-    this.message.set(result.ok ? 'Pieza eliminada.' : 'No se pudo eliminar la pieza.');
+    this.feedback.notify(result.ok ? 'Pieza eliminada.' : 'No se pudo eliminar la pieza.');
   }
   protected setDate(value: string) {
     if (validDay(value)) this.cursor.set(value);
@@ -107,10 +112,21 @@ export class Editorial {
     void this.actions.run('Editando pieza…', () => this.selectedId.set(item.id));
   }
   protected move(id: Id<'piece'>, stage: Stage, position: number) {
-    return this.actions.run(
-      'Moviendo pieza…',
-      () => this.service.move(id, stage, position),
-      `piece:move:${id}:${stage}:${position}`,
+    const piece = this.sync.snapshot().pipeline.find((item) => item.id === id),
+      revision = this.sync.state().revision;
+    if (!piece) return;
+    this.feedback.ask(
+      {
+        title: 'Mover pieza',
+        detail: `«${piece.title}» → ${stageNames[stage]}, posición ${position + 1}.`,
+        valid: () => this.sync.state().revision === revision,
+      },
+      () =>
+        void this.actions.run(
+          'Moviendo pieza…',
+          () => this.service.move(id, stage, position),
+          `piece:move:${id}:${stage}:${position}`,
+        ),
     );
   }
   protected drop(event: CdkDragDrop<Stage, Stage, Id<'piece'>>) {
@@ -141,7 +157,7 @@ export class Editorial {
         });
         if (res.ok && stage !== item.stage) res = await this.service.move(item.id, stage as Stage);
         if (res.ok && date && this.calendar) this.setDate(date);
-        this.message.set(res.ok ? 'Pieza guardada.' : 'No guardado.');
+        this.feedback.notify(res.ok ? 'Pieza guardada.' : 'No guardado.');
       },
       'piece:save:' + item.id,
     );

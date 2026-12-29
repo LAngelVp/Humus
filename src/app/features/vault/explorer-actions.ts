@@ -11,6 +11,7 @@ import {
 import { Id, Stage, stageNames, stages } from '../../core/models/vault';
 import { MediaKind, mediaNames } from '../../core/services/markdown-parser.service';
 import { IconComponent } from '../../shared/ui/icon';
+import { ConfirmAction } from '../../shared/directives/confirm-action';
 import { BatchAction } from './bulk-notes';
 import { ExplorerStore } from './explorer-store';
 
@@ -23,7 +24,7 @@ const dialogNames = {
 type Mode = keyof typeof dialogNames;
 @Component({
   selector: 'cv-explorer-actions',
-  imports: [IconComponent],
+  imports: [IconComponent, ConfirmAction],
   templateUrl: './explorer-actions.html',
   styleUrl: './organize-dialog.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -9,6 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActionProgress } from '../../core/state/action-progress';
+import { ActionFeedback } from '../../core/state/action-feedback';
 
 @Component({
   selector: 'cv-action-overlay',
@@ -24,6 +25,7 @@ import { ActionProgress } from '../../core/state/action-progress';
   `,
 })
 export class ActionOverlay {
+  private readonly feedback = inject(ActionFeedback);
   protected readonly progress = inject(ActionProgress);
   private readonly doc = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -32,7 +34,7 @@ export class ActionOverlay {
   constructor() {
     const render = afterEveryRender(() => {
       const layer = this.layer().nativeElement;
-      if (!this.progress.label()) {
+      if (!this.progress.label() || this.feedback.pending()) {
         if (!layer.hasAttribute('data-visible')) return;
         layer.hidePopover?.();
         layer.removeAttribute('data-visible');

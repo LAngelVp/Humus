@@ -4,6 +4,7 @@ import { expect, Page, test } from '@playwright/test';
 import { GitHubRepository, sandboxConfig } from '../testing/github-repository';
 import {transferPng} from '../testing/image-transfer';
 import {saveAndReopen} from '../testing/note-navigation';
+import { command, answer } from '../testing/confirm-action';
 
 test.use({ serviceWorkers: 'block' });
 const secretKey = 'crimson-vault:github:v1',
@@ -73,7 +74,7 @@ async function form(page: Page, basePath = '', remember = true, repository = san
   await expect(token).toHaveAttribute('type', 'password');
   await token.fill(sandboxConfig.token);
   await expect(cloud.getByRole('checkbox', { name: 'Recordar en este navegador' })).toBeChecked();
-  if (!remember) await cloud.getByRole('checkbox', { name: 'Recordar en este navegador' }).uncheck();
+  if (!remember) await command(cloud.getByRole('checkbox', { name: 'Recordar en este navegador' }), "Cambiar retención del acceso");
   return cloud;
 }
 
@@ -85,7 +86,7 @@ test('guardar muestra progreso, espera el Markdown confirmado y vuelve a su carp
   await intercept(page, repo);
   await page.goto('/');
   const cloud = await form(page, '', true, repo.repository);
-  await cloud.getByRole('button', { name: 'Conectar y sincronizar' }).click();
+  await command(cloud.getByRole('button', { name: 'Conectar y sincronizar' }), "Consultar destino de GitHub");
   await cloud.getByRole('button', { name: 'Confirmar sincronización' }).click();
   await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');
   await page.keyboard.press('Escape');
@@ -105,7 +106,7 @@ test('guardar muestra progreso, espera el Markdown confirmado y vuelve a su carp
   repo.writes.length = 0;
   try {
     await body.fill('## Confirmado\n\n`[[Literal]]`');
-    await save.click();
+    await command(save, 'Guardar nota');
     const pending = page.getByRole('button', { name: 'Guardando…', exact: true });
     await expect(pending).toBeDisabled();
     await expect(pending).toHaveAttribute('aria-busy', 'true');
@@ -150,7 +151,7 @@ test('guardar muestra progreso, espera el Markdown confirmado y vuelve a su carp
     await body.fill('Primera edición');
     await autosave;
     await expect(page.locator('.action-overlay')).toBeHidden();
-    await save.click();
+    await command(save, 'Guardar nota');
     await expect(page.getByRole('button', { name: 'Guardando…', exact: true })).toBeDisabled();
     await body.fill('Segunda edición durante el guardado');
   } finally {
@@ -160,7 +161,7 @@ test('guardar muestra progreso, espera el Markdown confirmado y vuelve a su carp
   await expect(page).toHaveURL(new RegExp('/notas/' + id + '$'));
   await expect.poll(() => repo.files.get(path)!.text).toContain('Segunda edición durante el guardado');
   await expect(body).toHaveValue('Segunda edición durante el guardado');
-  await save.click();
+  await command(save, 'Guardar nota');
   await expect(page).toHaveURL((url) => url.pathname === '/boveda');
   await page
     .getByRole('list', { name: 'Notas de la carpeta' })
@@ -169,13 +170,13 @@ test('guardar muestra progreso, espera el Markdown confirmado y vuelve a su carp
   await expect(body).toHaveValue('Segunda edición durante el guardado');
   repo.offline = true;
   await body.fill('Última versión sin red');
-  await save.click();
+  await command(save, 'Guardar nota');
   await expect(page.getByRole('alert')).toContainText('No se confirmó el guardado en el destino');
   await expect(page.locator('.action-overlay')).toBeHidden();
   await expect(page).toHaveURL(new RegExp('/notas/' + id + '$'));
   expect(repo.files.get(path)!.text).not.toContain('Última versión sin red');
   repo.offline = false;
-  await save.click();
+  await command(save, 'Guardar nota');
   await expect(page).toHaveURL((url) => url.pathname === '/boveda');
   expect(repo.files.get(path)!.text.endsWith('Última versión sin red')).toBe(true);
 });
@@ -188,8 +189,8 @@ test('el navegador recuerda el destino probado sin token y reanuda solo la conex
   await intercept(page, repo);
   await page.goto('/');
   const original = await form(page, 'datos', true, repo.repository);
-  await original.getByRole('button', { name: 'Probar conexión' }).click();
-  await expect(original.getByText(/verificados en master/)).toBeVisible();
+  await command(original.getByRole('button', { name: 'Probar conexión' }), "Probar conexión");
+  await expect(page.locator('.app-toast').getByRole('status')).toContainText('verificados en master');
   expect(repo.writes).toHaveLength(0);
   expect(
     await page.evaluate((key) => !!localStorage.getItem(key) || !!sessionStorage.getItem(key), secretKey),
@@ -210,7 +211,7 @@ test('el navegador recuerda el destino probado sin token y reanuda solo la conex
   await expect(cloud.getByLabel('Rama', { exact: true })).toHaveValue('master');
   await expect(cloud.getByLabel('Fine-grained Personal Access Token')).toHaveValue('');
   await cloud.getByLabel('Fine-grained Personal Access Token').fill(sandboxConfig.token);
-  await cloud.getByRole('button', { name: 'Conectar y sincronizar' }).click();
+  await command(cloud.getByRole('button', { name: 'Conectar y sincronizar' }), "Consultar destino de GitHub");
   await cloud.getByRole('button', { name: 'Confirmar sincronización' }).click();
   await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');
   await next.close();
@@ -219,7 +220,7 @@ test('el navegador recuerda el destino probado sin token y reanuda solo la conex
   const remembered = card(active);
   await expect(remembered.getByLabel('Repositorio', { exact: true })).toHaveValue(repo.repository);
   await expect(remembered.getByRole('checkbox', { name: 'Recordar en este navegador' })).toBeChecked();
-  await remembered.getByLabel('Recordar en este navegador').uncheck();
+  await command(remembered.getByLabel('Recordar en este navegador'), "Cambiar retención del acceso");
   expect(
     await active.evaluate((key) => [!!localStorage.getItem(key), !!sessionStorage.getItem(key)], secretKey),
   ).toEqual([false, true]);
@@ -231,7 +232,7 @@ test('el navegador recuerda el destino probado sin token y reanuda solo la conex
   await expect(expired.getByLabel('Repositorio', { exact: true })).toHaveValue('');
   await expect(expired.getByRole('button', { name: 'Sincronizar ahora' })).toHaveCount(0);
   const count = repo.writes.length;
-  await expired.getByRole('button', { name: 'Desconectar', exact: true }).click();
+  await command(expired.getByRole('button', { name: 'Desconectar', exact: true }), "Desconectar GitHub");
   await expect(expired.getByRole('button', { name: 'Desconectar', exact: true })).toHaveCount(0);
   expect(repo.writes).toHaveLength(count);
   await sessionEnded.close();
@@ -241,13 +242,13 @@ test('explorador avanzado mueve una nota por CDK, renombra la rama y conserva el
   const repo=new GitHubRepository(true,'HumusData'),prefix='vault/',source='Inbox/Plano.md',reference='Ideas/Referencia.md';
   repo.put(prefix+source,'---\ntitle: Plan de rodaje\netiqueta-externa: conservar\n---\nSecuencia de apertura. #serie');
   repo.put(prefix+reference,'---\ntitle: Referencia principal\n---\nVéase [[Inbox/Plano|Abrir plano]]. Ejemplo: `[[Inbox/Plano]]`.');repo.put(prefix+'Ideas/adjunto.txt','intacto');
-  await intercept(page,repo);await page.goto('/');const cloud=await form(page,'vault',false,repo.repository);await cloud.getByRole('button',{name:'Conectar y sincronizar'}).click();await cloud.getByRole('button',{name:'Confirmar sincronización'}).click();await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');await page.keyboard.press('Escape');
+  await intercept(page,repo);await page.goto('/');const cloud=await form(page,'vault',false,repo.repository);await command(cloud.getByRole('button',{name:'Conectar y sincronizar'}), "Consultar destino de GitHub");await cloud.getByRole('button',{name:'Confirmar sincronización'}).click();await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');await page.keyboard.press('Escape');
   await page.getByRole('link',{name:/Abrir bóveda/}).click();const tree=page.getByRole('tree'),dialog=page.getByRole('dialog'),crumbs=page.getByRole('navigation',{name:'Ruta de la bóveda'}),cards=page.getByRole('list',{name:'Notas de la carpeta'});
   if(info.project.name==='movil')await page.getByRole('button',{name:'Mostrar árbol',exact:true}).click();
   const menu=async(path:string)=>{await tree.getByRole('button',{name:'Opciones de '+path,exact:true}).click();await expect(dialog.getByRole('heading',{name:'Organizar',exact:true})).toBeVisible();};
   const child=async(parent:string,name:string)=>{await menu(parent);await dialog.getByRole('button',{name:'Crear subcarpeta',exact:true}).click();await dialog.getByRole('textbox',{name:'Nombre de la subcarpeta'}).fill(name);await dialog.getByRole('button',{name:'Crear carpeta',exact:true}).click();await expect(dialog).toBeHidden();await expect(crumbs.getByRole('button',{name,exact:true})).toHaveAttribute('aria-current','location');};
   await child('Guiones','YouTube');await child('Guiones/YouTube','2026');const folder='Guiones/YouTube/2026',dest=folder+'/Plano.md';await menu(folder);await dialog.getByRole('button',{name:'Personalizar carpeta'}).click();await dialog.getByRole('button',{name:'Icono Vídeo',exact:true}).click();await dialog.getByRole('button',{name:'Color Cian',exact:true}).click();await dialog.getByRole('button',{name:'Guardar cambios',exact:true}).click();await expect(dialog).toBeHidden();
-  await menu(folder);await dialog.getByRole('button',{name:'Fijar carpeta',exact:true}).click();await expect(dialog).toBeHidden();await expect(page.getByRole('button',{name:'Ir a carpeta fijada: '+folder})).toBeVisible();
+  await menu(folder);await command(dialog.getByRole('button',{name:'Fijar carpeta',exact:true}), "Cambiar elemento fijado");await expect(dialog).toBeHidden();await expect(page.getByRole('button',{name:'Ir a carpeta fijada: '+folder})).toBeVisible();
   const catalog=()=>JSON.parse(repo.files.get(prefix+'hub-config.json')!.text);await expect.poll(()=>catalog().folderMeta[folder]).toMatchObject({icon:'video',color:'#79C8CE',pinned:true});const id=catalog().noteIndex.find((item:{path:string})=>item.path===source).id;
   expect(repo.files.has(prefix+dest)).toBe(false);const mobile=info.project.name==='movil';
   if(mobile)await tree.getByRole('button',{name:'Expandir Inbox',exact:true}).click();else await crumbs.getByRole('button',{name:'Bóveda',exact:true}).click();
@@ -256,10 +257,11 @@ test('explorador avanzado mueve una nota por CDK, renombra la rama y conserva el
   const from={x:start.x+start.width/2,y:start.y+start.height/2},to={x:end.x+end.width/2,y:end.y+end.height/2};const sha=repo.files.get(prefix+source)!.sha;repo.writes.length=0;
   if(info.project.name==='movil'){const touch=await page.context().newCDPSession(page);try{await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[from]});for(let step=1;step<=20;step++)await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:from.x+(to.x-from.x)*step/20,y:from.y+(to.y-from.y)*step/20}]});await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}finally{await touch.detach();}}
   else{await page.mouse.move(from.x,from.y);await page.mouse.down();await page.mouse.move(from.x+9,from.y,{steps:4});await page.mouse.move(to.x,to.y,{steps:18});await page.mouse.up();}
+  expect(repo.writes).toEqual([]);await answer(page,'Mover a carpeta');
   await expect.poll(()=>catalog().noteIndex.find((item:{id:string})=>item.id===id)?.path).toBe(dest);expect(repo.writes.map(write=>[write.method,write.path])).toEqual([['PUT',prefix+dest],['PUT',prefix+reference],['DELETE',prefix+source],['PUT',prefix+'hub-config.json']]);expect(repo.writes[0].sha).toBeUndefined();expect(repo.writes[2].sha).toBe(sha);
-  await cards.getByRole('button',{name:'Fijar Plan de rodaje',exact:true}).click();await expect.poll(()=>catalog().pinnedNoteIds).toContain(id);await menu('Guiones/YouTube');await dialog.getByRole('button',{name:'Cambiar nombre',exact:true}).click();await dialog.getByRole('textbox',{name:'Nuevo nombre'}).fill('Canal');await dialog.getByRole('button',{name:'Guardar cambios',exact:true}).click();await expect(dialog).toBeHidden();
+  await command(cards.getByRole('button',{name:'Fijar Plan de rodaje',exact:true}), "Cambiar nota fijada");await expect.poll(()=>catalog().pinnedNoteIds).toContain(id);await menu('Guiones/YouTube');await dialog.getByRole('button',{name:'Cambiar nombre',exact:true}).click();await dialog.getByRole('textbox',{name:'Nuevo nombre'}).fill('Canal');await dialog.getByRole('button',{name:'Guardar cambios',exact:true}).click();await expect(dialog).toBeHidden();
   await expect(page.getByRole('button',{name:'Ir a carpeta fijada: Guiones/Canal/2026'})).toBeVisible();expect(repo.files.get(prefix+reference)?.text).toContain('[[Guiones/Canal/2026/Plano|Abrir plano]]');expect(repo.files.get(prefix+reference)?.text).toContain('`[[Inbox/Plano]]`');expect(repo.files.get(prefix+'Guiones/Canal/2026/Plano.md')?.text).toContain('etiqueta-externa: conservar');expect(repo.files.get(prefix+'Ideas/adjunto.txt')?.text).toBe('intacto');
-  await page.getByRole('button',{name:'Lista compacta'}).click();await page.reload();await expect(page.getByRole('button',{name:'Lista compacta'})).toHaveAttribute('aria-pressed','true');await cards.getByRole('link',{name:'Referencia principal'}).click();await page.getByRole('link',{name:'Abrir plano',exact:true}).click();await expect(page).toHaveURL(new RegExp('/notas/'+id+'$'));await expect(page.getByRole('textbox',{name:'Título',exact:true})).toHaveValue('Plan de rodaje');
+  await command(page.getByRole('button',{name:'Lista compacta'}), "Usar lista compacta");await page.reload();await expect(page.getByRole('button',{name:'Lista compacta'})).toHaveAttribute('aria-pressed','true');await cards.getByRole('link',{name:'Referencia principal'}).click();await page.getByRole('link',{name:'Abrir plano',exact:true}).click();await expect(page).toHaveURL(new RegExp('/notas/'+id+'$'));await expect(page.getByRole('textbox',{name:'Título',exact:true})).toHaveValue('Plan de rodaje');
 });
 
 test('pegado de imagen offline y restauración histórica usan bytes y SHA vigentes en GitHub',async({page})=>{
@@ -268,11 +270,11 @@ test('pegado de imagen offline y restauración histórica usan bytes y SHA vigen
     if(name.endsWith('/commits')){expect(url.searchParams.get('path')).toBe(path);expect(url.searchParams.get('sha')).toBe('master');lists++;value=[{sha:oldCommit,commit:{message:'Guion inicial',author:{date:'2026-01-02T00:00:00Z'}}}];}
     else if(name.includes('/contents/vault/assets/')){if(req.method()==='PUT'){const body=req.postDataJSON();expect(body.sha).toBeUndefined();uploaded=body.content;binaryPath=name.split('/contents/')[1];value={content:{sha:'c'.repeat(40)}};}else if(uploaded)value={type:'file',path:binaryPath,size:Buffer.from(uploaded,'base64').length,sha:'c'.repeat(40),encoding:'base64',content:uploaded};else return route.fulfill({status:404,headers});}
     else if(name.endsWith('/contents/'+path)&&req.method()==='GET'&&url.searchParams.get('ref')===oldCommit)value={type:'file',path,size:Buffer.byteLength(old),sha:oldBlob,encoding:'base64',content:Buffer.from(old).toString('base64')};else return route.fallback();return route.fulfill({status:200,headers,json:value});});
-  await page.goto('/');const cloud=await form(page,'vault',false,repo.repository);await cloud.getByRole('button',{name:'Conectar y sincronizar'}).click();await cloud.getByRole('button',{name:'Confirmar sincronización'}).click();await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');await page.keyboard.press('Escape');await page.goto('/notas/'+id);const body=page.getByLabel('Markdown de la nota');await expect(body).toHaveValue('Guion actual');await body.focus();await body.press('End');repo.offline=true;const original=await transferPng(body,'paste');await expect.poll(()=>body.inputValue()).toContain('Guion actual![camara norte](../assets/');await page.getByRole('button',{name:'Guardar nota'}).click();await expect(page.getByRole('main').getByRole('status').first()).toContainText('sin conexión');expect(uploaded).toBe('');await page.reload();await expect(page.getByRole('img',{name:'camara norte'})).toHaveJSProperty('naturalWidth',3);
+  await page.goto('/');const cloud=await form(page,'vault',false,repo.repository);await command(cloud.getByRole('button',{name:'Conectar y sincronizar'}), "Consultar destino de GitHub");await cloud.getByRole('button',{name:'Confirmar sincronización'}).click();await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');await page.keyboard.press('Escape');await page.goto('/notas/'+id);const body=page.getByLabel('Markdown de la nota');await expect(body).toHaveValue('Guion actual');await body.focus();await body.press('End');repo.offline=true;const original=await transferPng(body,'paste');await expect.poll(()=>body.inputValue()).toContain('Guion actual![camara norte](../assets/');await command(page.getByRole('button',{name:'Guardar nota'}), "Guardar nota");await expect(page.getByRole('main').getByRole('status').first()).toContainText('sin conexión');expect(uploaded).toBe('');await page.reload();await expect(page.getByRole('img',{name:'camara norte'})).toHaveJSProperty('naturalWidth',3);
   repo.offline=false;await page.evaluate(()=>window.dispatchEvent(new Event('online')));await expect.poll(()=>repo.files.get(path)?.text).toContain('![camara norte]');expect(uploaded).toBe(original);expect(binaryPath).toMatch(/^vault\/assets\/camara-norte-/);const live=repo.files.get(path)!.sha;
   await page.evaluate(async asset=>{const vault=JSON.parse(localStorage.getItem('crimson-vault:v1')!).snapshot.vaultId;await new Promise<void>((resolve,reject)=>{const open=indexedDB.open('humus-vault-images');open.onerror=()=>reject(open.error);open.onsuccess=()=>{const db=open.result,tr=db.transaction('images','readwrite');tr.objectStore('images').delete([vault,asset]);tr.oncomplete=()=>{db.close();resolve();};tr.onerror=()=>reject(tr.error);};});},binaryPath.slice('vault/'.length));
   const remoteRead=page.waitForRequest(req=>req.method()==='GET'&&new URL(req.url()).pathname.includes('/contents/vault/assets/'));await page.reload();await remoteRead;await expect(page.getByRole('img',{name:'camara norte'})).toHaveJSProperty('naturalWidth',3);
-  await page.getByRole('button',{name:'Historial',exact:true}).click();const history=page.getByRole('dialog',{name:'Historial'});await history.getByRole('combobox',{name:'Versión',exact:true}).selectOption(oldCommit);await expect(history.locator('.diff .add')).toContainText(['Guion anterior']);await expect(history.locator('.diff .remove')).toContainText(['Guion actual']);await history.getByRole('button',{name:'Restaurar versión'}).click();await expect(history).toBeHidden();await expect(body).toHaveValue('Guion anterior');expect(lists).toBe(1);expect(repo.writes.filter(write=>write.path===path).at(-1)?.sha).toBe(live);expect(repo.files.get(path)?.text).toContain('extra: mantener');
+  await command(page.getByRole('button',{name:'Historial',exact:true}), "Consultar historial");const history=page.getByRole('dialog',{name:'Historial'});await history.getByRole('combobox',{name:'Versión',exact:true}).selectOption(oldCommit);await expect(history.locator('.diff .add')).toContainText(['Guion anterior']);await expect(history.locator('.diff .remove')).toContainText(['Guion actual']);await history.getByRole('button',{name:'Restaurar versión'}).click();await expect(history).toBeHidden();await expect(body).toHaveValue('Guion anterior');expect(lists).toBe(1);expect(repo.writes.filter(write=>write.path===path).at(-1)?.sha).toBe(live);expect(repo.files.get(path)?.text).toContain('extra: mantener');
 });
 
 test('eliminación de notas desde menú, lote y editor conserva adjuntos y publica el catálogo al final', async ({
@@ -318,7 +320,7 @@ test('eliminación de notas desde menú, lote y editor conserva adjuntos y publi
   repo.put(prefix + 'Guiones/Audio.wav', 'AUDIO SINTÉTICO');
   const reference = repo.files.get(prefix + index[4].path);
   const cloud = await form(page, 'datos', false, repo.repository);
-  await cloud.getByRole('button', { name: 'Conectar y sincronizar' }).click();
+  await command(cloud.getByRole('button', { name: 'Conectar y sincronizar' }), "Consultar destino de GitHub");
   await cloud.getByRole('button', { name: 'Confirmar sincronización' }).click();
   await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');
   await page.keyboard.press('Escape');
@@ -374,11 +376,9 @@ test('eliminación de notas desde menú, lote y editor conserva adjuntos y publi
   await cards.getByRole('link', { name: 'D', exact: true }).click();
   const body = page.getByLabel('Markdown de la nota');
   await body.fill('Cambio en curso');
-  page.once('dialog', (prompt) => prompt.dismiss());
-  await page.getByRole('button', { name: 'Eliminar nota', exact: true }).click();
+  await command(page.getByRole('button', { name: 'Eliminar nota', exact: true }), 'Eliminar nota', false);
   await expect(body).toHaveValue('Cambio en curso');
-  page.once('dialog', (prompt) => prompt.accept());
-  await page.getByRole('button', { name: 'Eliminar nota', exact: true }).click();
+  await command(page.getByRole('button', { name: 'Eliminar nota', exact: true }), 'Eliminar nota');
   await expect(page).toHaveURL(/\/boveda\?carpeta=Guiones$/);
   await expect(cards.getByRole('listitem')).toHaveCount(1);
   await expect(cards).toContainText('1 enlace roto');
@@ -410,7 +410,7 @@ test('lote en Bento y Lista conserva UUID, YAML y orden de publicación en GitHu
   await intercept(page, repo);
   await page.goto('/');
   const cloud = await form(page, 'datos', false, repo.repository);
-  await cloud.getByRole('button', { name: 'Conectar y sincronizar' }).click();
+  await command(cloud.getByRole('button', { name: 'Conectar y sincronizar' }), "Consultar destino de GitHub");
   await cloud.getByRole('button', { name: 'Confirmar sincronización' }).click();
   await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');
   await page.keyboard.press('Escape');
@@ -424,7 +424,7 @@ test('lote en Bento y Lista conserva UUID, YAML y orden de publicación en GitHu
     await cards.getByRole('checkbox', { name: 'Seleccionar Apertura', exact: true }).check();
     await cards.getByRole('checkbox', { name: 'Seleccionar Cobertura', exact: true }).check();
   };
-  await page.getByLabel('Ordenar').selectOption('title');
+  await page.getByLabel('Ordenar').selectOption('title').then(() => answer(page, "Cambiar orden de las notas"));
   if (info.project.name === 'escritorio') {
     await cards.getByRole('checkbox', { name: 'Seleccionar Apertura' }).check();
     await cards.getByRole('checkbox', { name: 'Seleccionar Cobertura' }).click({ modifiers: ['Shift'] });
@@ -452,7 +452,7 @@ test('lote en Bento y Lista conserva UUID, YAML y orden de publicación en GitHu
   try {
     await Promise.all([
       page.waitForRequest((request) => request.method() === 'PUT' && catalogUrl(new URL(request.url()))),
-      switchView.click(),
+      command(switchView, "Usar lista compacta"),
     ]);
     await expect(pinBatch).toBeDisabled();
     await centeredAction(page, 'Actualizando vista…');
@@ -460,7 +460,7 @@ test('lote en Bento y Lista conserva UUID, YAML y orden de publicación en GitHu
     release();
   }
   await expect(cards.getByRole('checkbox', { checked: true })).toHaveCount(2);
-  await pinBatch.click();
+  await command(pinBatch, "Fijar selección");
   await expect.poll(() => catalog().pinnedNoteIds?.slice().sort()).toEqual([firstId, secondId].sort());
   await page.unroute(catalogUrl);
   await expect(actions).toHaveCount(0);
@@ -541,7 +541,7 @@ test('lote en Bento y Lista conserva UUID, YAML y orden de publicación en GitHu
   );
   expect(catalog().pipeline.every((piece: { noteId: string | null }) => piece.noteId === null)).toBe(true);
   await select();
-  await actions.getByRole('button', { name: 'Desfijar selección', exact: true }).click();
+  await command(actions.getByRole('button', { name: 'Desfijar selección', exact: true }), "Desfijar selección");
   await expect.poll(() => catalog().pinnedNoteIds).toEqual([]);
   await page.reload();
   await expect(cards.getByRole('checkbox', { checked: true })).toHaveCount(0);
@@ -601,7 +601,7 @@ test('bloques Markdown: guardar y renombrar conserva catálogo v1, UUID, YAML y 
   const sha = repo.put(prefix + old, `---\ncv-id: ${targetId}\ntitle: Luz\n---\nLa toma.`);
   repo.put(prefix + 'Adjuntos/hoja.txt', 'No administrado');
   const cloud = await form(page, 'vault', false, repo.repository);
-  await cloud.getByRole('button', { name: 'Conectar y sincronizar' }).click();
+  await command(cloud.getByRole('button', { name: 'Conectar y sincronizar' }), "Consultar destino de GitHub");
   await cloud.getByRole('button', { name: 'Confirmar sincronización' }).click();
   await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');
   await page.keyboard.press('Escape');
@@ -634,7 +634,7 @@ test('bloques Markdown: guardar y renombrar conserva catálogo v1, UUID, YAML y 
   await expect(preview.getByRole('link',{name:'Luz guía'})).toBeVisible();
   await expect(preview.locator('figure')).toHaveCount(0);
   await expect(preview.getByRole('link', { name: 'Literal' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Guardar nota' }).click();
+  await command(page.getByRole('button', { name: 'Guardar nota' }), "Guardar nota");
   await expect
     .poll(() => repo.files.get(prefix + doc)?.text)
     .toContain('Enlace: [[Ideas/Luz|Luz guía]].\r\n');
@@ -704,18 +704,18 @@ test('prueba y confirma GitHub, guarda Markdown, reanuda y resuelve un 409 con e
   await cloud.getByRole('button', { name: 'Mostrar token' }).click();
   await expect(token).toHaveAttribute('type', 'text');
   await cloud.getByRole('button', { name: 'Ocultar token' }).click();
-  await cloud.getByRole('button', { name: 'Probar conexión' }).click();
-  await expect(cloud.getByText('Lectura y permiso de escritura verificados en master.')).toBeVisible();
+  await command(cloud.getByRole('button', { name: 'Probar conexión' }), "Probar conexión");
+  await expect(page.locator('.app-toast').getByRole('status')).toHaveText('Lectura y permiso de escritura verificados en master.');
   await expect(cloud.getByLabel('Rama', { exact: true })).toHaveValue('master');
   expect(repo.writes).toHaveLength(0);
-  await cloud.getByRole('button', { name: 'Conectar y sincronizar' }).click();
+  await command(cloud.getByRole('button', { name: 'Conectar y sincronizar' }), "Consultar destino de GitHub");
   await expect(cloud.getByText(/Se inicializará GitHub/)).toBeVisible();
   expect(repo.writes).toHaveLength(0);
   await cloud.getByRole('button', { name: 'Confirmar sincronización' }).click();
   await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');
   expect(repo.writes.map((write) => write.path)).toEqual(['hub-config.json']);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Nueva nota', exact: true }).click();
+  await command(page.getByRole('button', { name: 'Nueva nota', exact: true }), "Crear nota");
   const body = page.getByRole('textbox', { name: 'Markdown de la nota' });
   await body.fill('Guion: ¡mañana! 🎥');
   await saveAndReopen(page);
@@ -731,7 +731,7 @@ test('prueba y confirma GitHub, guarda Markdown, reanuda y resuelve un 409 con e
   repo.race = { path: note.path, text: remote, status: 409 };
   const count = repo.writes.length;
   await body.fill('Versión local 📝');
-  await page.getByRole('button', { name: 'Guardar nota' }).click();
+  await command(page.getByRole('button', { name: 'Guardar nota' }), "Guardar nota");
   await expect(page.getByRole('main').getByRole('status')).toContainText('conflicto 409');
   await expect(page).toHaveURL(url=>url.pathname==='/notas/'+note.id);
   await expect(body).toHaveValue('Versión local 📝');
@@ -747,11 +747,11 @@ test('prueba y confirma GitHub, guarda Markdown, reanuda y resuelve un 409 con e
   await expect(review.locator('pre').first()).toContainText('Versión local 📝');
   await expect(review.locator('pre').last()).toContainText('Edición desde GitHub');
   const finalSha = repo.put(note.path, remote + ' de nuevo');
-  await review.getByRole('button', { name: 'Conservar local' }).click();
+  await command(review.getByRole('button', { name: 'Conservar local' }), "Conservar versión local");
   await expect(review.getByText(/409: conflicto/).first()).toBeVisible();
   await expect(review.locator('pre').last()).toContainText('de nuevo');
   expect(repo.writes).toHaveLength(count);
-  await review.getByRole('button', { name: 'Conservar local' }).click();
+  await command(review.getByRole('button', { name: 'Conservar local' }), "Conservar versión local");
   await expect(review.getByRole('status')).toHaveText('GitHub Cloud · conectado');
   expect(repo.writes.at(-1)).toMatchObject({
     method: 'PUT',
@@ -775,7 +775,7 @@ test('prueba y confirma GitHub, guarda Markdown, reanuda y resuelve un 409 con e
   expect([...repo.files.values()].some((file) => file.text.includes(sandboxConfig.token))).toBe(false);
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Exportar respaldo', exact: true }).click(),
+    command(page.getByRole('button', { name: 'Exportar respaldo', exact: true }), "Exportar respaldo"),
   ]);
   const backup = await readFile((await download.path())!, 'utf8');
   expect(backup).not.toContain(sandboxConfig.token);
@@ -788,9 +788,9 @@ test('confirmación de reemplazo, sesión exclusiva, errores de cápsula y desco
   const repo = new GitHubRepository();
   await intercept(page, repo);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Nueva nota', exact: true }).click();
+  await command(page.getByRole('button', { name: 'Nueva nota', exact: true }), "Crear nota");
   await page.getByRole('textbox', { name: 'Markdown de la nota' }).fill('Solo en mi equipo');
-  await page.getByRole('button', { name: 'Guardar nota' }).click();
+  await command(page.getByRole('button', { name: 'Guardar nota' }), "Guardar nota");
   await expect(page).toHaveURL(url=>url.pathname==='/boveda');
   await page.getByRole('link', { name: 'Centro de mando' }).click();
   const local = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).snapshot, vaultKey);
@@ -809,25 +809,25 @@ test('confirmación de reemplazo, sesión exclusiva, errores de cápsula y desco
   repo.put('fuera.md', 'Ajeno');
   const cloud = await form(page, 'vault', false);
   repo.rejectProbe = true;
-  await cloud.getByRole('button', { name: 'Probar conexión' }).click();
+  await command(cloud.getByRole('button', { name: 'Probar conexión' }), "Probar conexión");
   await expect(cloud.getByText(/403: acceso denegado/)).toBeVisible();
   repo.rejectProbe = false;
-  await cloud.getByRole('button', { name: 'Conectar y sincronizar' }).click();
+  await command(cloud.getByRole('button', { name: 'Conectar y sincronizar' }), "Consultar destino de GitHub");
   await expect(cloud.getByText(/puede reemplazarse la copia local/)).toBeVisible();
   await cloud.getByRole('button', { name: 'Cancelar conexión' }).click();
   expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).snapshot, vaultKey)).toEqual(
     local,
   );
   expect(repo.writes).toHaveLength(0);
-  await cloud.getByRole('button', { name: 'Conectar y sincronizar' }).click();
+  await command(cloud.getByRole('button', { name: 'Conectar y sincronizar' }), "Consultar destino de GitHub");
   await cloud.getByRole('button', { name: 'Confirmar sincronización' }).click();
   await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');
   const scopes = () =>
     page.evaluate((key) => [!!localStorage.getItem(key), !!sessionStorage.getItem(key)], secretKey);
   expect(await scopes()).toEqual([false, true]);
-  await cloud.getByRole('checkbox', { name: 'Recordar en este navegador' }).check();
+  await command(cloud.getByRole('checkbox', { name: 'Recordar en este navegador' }), "Cambiar retención del acceso");
   expect(await scopes()).toEqual([true, false]);
-  await cloud.getByRole('checkbox', { name: 'Recordar en este navegador' }).uncheck();
+  await command(cloud.getByRole('checkbox', { name: 'Recordar en este navegador' }), "Cambiar retención del acceso");
   expect(await scopes()).toEqual([false, true]);
   await page.reload();
   await page.getByRole('button', { name: 'Sincronización: GitHub Cloud · conectado', exact: true }).click();
@@ -846,7 +846,7 @@ test('confirmación de reemplazo, sesión exclusiva, errores de cápsula y desco
     { times: 1 },
   );
   try {
-    await cloud.getByRole('button', { name: 'Sincronizar ahora' }).click();
+    await command(cloud.getByRole('button', { name: 'Sincronizar ahora' }), "Sincronizar con GitHub");
     await expect(cloud.getByRole('button',{name:'Sincronizar ahora'})).toHaveAttribute('aria-busy','true');
     await centeredAction(page, 'Sincronizando con GitHub…');
     const modal = page.getByRole('dialog', { name: 'Configuración' });
@@ -864,7 +864,7 @@ test('confirmación de reemplazo, sesión exclusiva, errores de cápsula y desco
   await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');
   for (const status of [401, 403, 404]) {
     repo.deny = status;
-    await cloud.getByRole('button', { name: 'Sincronizar ahora' }).click();
+    await command(cloud.getByRole('button', { name: 'Sincronizar ahora' }), "Sincronizar con GitHub");
     await expect(cloud.getByRole('status')).toContainText(String(status));
     await expect(page.locator('.action-overlay')).toBeHidden();
     await expect(page.locator('.sync-indicator')).toHaveAttribute(
@@ -874,13 +874,13 @@ test('confirmación de reemplazo, sesión exclusiva, errores de cápsula y desco
   }
   repo.deny = 0;
   repo.offline = true;
-  await cloud.getByRole('button', { name: 'Sincronizar ahora' }).click();
+  await command(cloud.getByRole('button', { name: 'Sincronizar ahora' }), "Sincronizar con GitHub");
   await expect(cloud.getByRole('status')).toContainText('sin conexión');
   repo.offline = false;
-  await cloud.getByRole('button', { name: 'Sincronizar ahora' }).click();
+  await command(cloud.getByRole('button', { name: 'Sincronizar ahora' }), "Sincronizar con GitHub");
   await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');
   const writes = repo.writes.length;
-  await cloud.getByRole('button', { name: 'Desconectar', exact: true }).click();
+  await command(cloud.getByRole('button', { name: 'Desconectar', exact: true }), "Desconectar GitHub");
   await expect(cloud.getByRole('button', { name: 'Sincronizar ahora' })).toHaveCount(0);
   expect(await scopes()).toEqual([false, false]);
   await page.reload();

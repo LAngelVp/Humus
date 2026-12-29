@@ -20,12 +20,14 @@ import { appendSpeech, SpeechCaptureService } from '../../core/services/speech-c
 import { SmoothScrollService } from '../../core/services/smooth-scroll.service';
 import { GlobalTools, ToolMode, ToolRequest } from '../../core/state/global-tools';
 import { ActionProgress } from '../../core/state/action-progress';
+import { ActionFeedback } from '../../core/state/action-feedback';
+import { ConfirmAction } from '../../shared/directives/confirm-action';
 import { IconComponent } from '../../shared/ui/icon';
 import { Command, commands } from './commands';
 
 @Component({
   selector: 'cv-tool-dialog',
-  imports: [IconComponent],
+  imports: [IconComponent, ConfirmAction],
   templateUrl: './tool-dialog.html',
   styleUrl: './tool-dialog.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -47,7 +49,7 @@ export class ToolDialog {
   protected readonly pending = signal<Command | null>(null);
   protected readonly title = signal('');
   protected readonly text = signal('');
-  protected readonly notice = signal('');
+  private readonly feedback = inject(ActionFeedback);
   protected readonly busy = signal(false);
   protected readonly results = computed(() => commands(this.sync.snapshot(), this.query()));
   protected readonly listenLabel = computed(
@@ -100,7 +102,6 @@ export class ToolDialog {
     this.title.set('');
     this.text.set('');
     this.busy.set(false);
-    this.notice.set('');
     requestAnimationFrame(() => {
       if (dialog.open)
         dialog
@@ -158,12 +159,25 @@ export class ToolDialog {
       !this.sync.snapshot().config.sections.some((section) => section.id === item.section && section.enabled)
     );
   }
-  protected async execute(item: Command, enable = false) {
+  protected execute(item: Command, enable = false) {
     if (this.busy()) return;
     if (this.hidden(item) && !enable) {
       this.pending.set(item);
       return;
     }
+    if (!enable && (item.action === 'new-note' || item.action === 'theme')) {
+      const epoch = this.epoch;
+      this.feedback.ask(
+        {
+          title: item.action === 'new-note' ? 'Crear nota' : 'Cambiar tema',
+          detail: item.label,
+          valid: () => this.epoch === epoch && !this.hidden(item),
+        },
+        () => void this.perform(item, false),
+      );
+    } else void this.perform(item, enable);
+  }
+  private async perform(item: Command, enable: boolean) {
     this.busy.set(true);
     const finish = this.actions.begin(
       item.action === 'new-note' ? 'Creando nota…' : enable ? 'Habilitando sección…' : 'Ejecutando comando…',
@@ -180,7 +194,7 @@ export class ToolDialog {
           },
         }));
         if (!result.ok) {
-          this.notice.set('No se pudo habilitar la sección.');
+          this.feedback.notify('No se pudo habilitar la sección.');
           return;
         }
       }
@@ -223,7 +237,15 @@ export class ToolDialog {
       return;
     }
     this.applied = '';
-    await this.actions.run('Activando micrófono…', () => this.speech.start('es'), 'capture:start-mic');
+    const epoch = this.epoch;
+    this.feedback.ask(
+      {
+        title: 'Activar micrófono',
+        detail: 'El navegador puede utilizar la red para transcribir el dictado. No se guarda audio.',
+        valid: () => this.epoch === epoch && this.mode() === 'capture',
+      },
+      () => void this.actions.run('Activando micrófono…', () => this.speech.start('es'), 'capture:start-mic'),
+    );
   }
   protected clock(action: 'start' | 'pause' | 'reset') {
     const labels = {
@@ -248,8 +270,8 @@ export class ToolDialog {
       const id = await this.notes.create(title, body, 'Inbox');
       if (id) {
         this.close();
-        this.notice.set('Nota creada en Inbox.');
-      } else this.notice.set('No se pudo guardar la captura.');
+        this.feedback.notify('Nota creada en Inbox.');
+      } else this.feedback.notify('No se pudo guardar la captura.');
     } finally {
       this.busy.set(false);
       finish();

@@ -22,10 +22,10 @@
     </details>
     @if(sync.moveRequiresReview(conflict.path)){<p>Movimiento pendiente. Conserva la versión local o revisa ambas rutas en GitHub antes de sincronizar.</p>}
     <div class="actions">
-      <button type="button" class="secondary" [disabled]="sync.moveRequiresReview(conflict.path)" [attr.aria-busy]="action()===conflict.id+'use-folder'" (click)="resolve(conflict.id,'use-folder')">
+      <button type="button" class="secondary" [disabled]="sync.moveRequiresReview(conflict.path)" [attr.aria-busy]="action()===conflict.id+'use-folder'" cvDanger cvConfirm="Usar versión de GitHub" [cvDetail]="conflict.path==='hub-config.json'&&conflict.kind==='removed'?'Se aceptará la eliminación del catálogo y se desconectará GitHub.':'Se aceptará la versión remota de '+conflict.path" (cvExecute)="resolve(conflict.id,'use-folder')">
         {{conflict.path==='hub-config.json'&&conflict.kind==='removed'?'Aceptar eliminación y
         desconectar':'Usar GitHub'}}</button
-      ><button type="button" class="secondary" [attr.aria-busy]="action()===conflict.id+'keep-local'" (click)="resolve(conflict.id,'keep-local')">
+      ><button type="button" class="secondary" [attr.aria-busy]="action()===conflict.id+'keep-local'" cvDanger cvConfirm="Conservar versión local" [cvDetail]="conflict.path" (cvExecute)="resolve(conflict.id,'keep-local')">
         Conservar local
       </button>
     </div>
@@ -100,21 +100,22 @@
     >Permiso Contents: lectura y escritura, limitado al repositorio de datos.</small
   >
   <label class="remember"
-    ><input type="checkbox" #retain [checked]="form().rememberToken" (change)="remember(retain.checked)" />
+    ><input type="checkbox" #retain [checked]="form().rememberToken" [cvPrevious]="form().rememberToken" cvConfirm="Cambiar retención del acceso" [cvDetail]="form().rememberToken?'El acceso quedará limitado a esta sesión.':'El navegador podrá conservar el acceso a GitHub después de cerrar la sesión.'" (cvExecute)="remember(retain.checked)" />
     Recordar en este navegador</label
   >
   <small
     >En un dispositivo compartido, deja desmarcada esta opción. El token no se cifra en el navegador.</small
   >
   <div class="actions">
-    <button type="button" class="secondary" [disabled]="!valid()" [attr.aria-busy]="action()==='test'" (click)="test()">Probar conexión</button
-    ><button type="button" class="primary" [disabled]="!valid()" [attr.aria-busy]="action()==='prepare'" (click)="prepare()">
+    <button type="button" class="secondary" [disabled]="!valid()" [attr.aria-busy]="action()==='test'" cvConfirm="Probar conexión" [cvDetail]="form().owner+'/'+form().repo+' · '+(form().branch||'rama predeterminada')" (cvExecute)="test()">Probar conexión</button
+    ><button type="button" class="primary" [disabled]="!valid()" [attr.aria-busy]="action()==='prepare'" cvConfirm="Consultar destino de GitHub" [cvDetail]="form().owner+'/'+form().repo+' · '+(form().branch||'rama predeterminada')" (cvExecute)="prepare()">
       Conectar y sincronizar
     </button>
   </div>
   @if(preview();as item){
   <div class="review">
     <strong>{{item.destination}}</strong>
+    <p>{{describe(item.access)}}</p>
     <p>
       {{item.counts.notes}} notas · {{item.counts.links}} enlaces · {{item.counts.hooks}} recursos ·
       {{item.counts.pipeline}} piezas · {{item.counts.collections}} colecciones
@@ -135,9 +136,9 @@
   </div>
   } @if(sync.hasGitHubLink()){
   <div class="actions">
-    @if(connected()){<button type="button" class="secondary" [attr.aria-busy]="action()==='refresh'" (click)="refresh()">
+    @if(connected()){<button type="button" class="secondary" [attr.aria-busy]="action()==='refresh'" cvConfirm="Sincronizar con GitHub" [cvDetail]="sync.githubSettings()?.owner+'/'+sync.githubSettings()?.repo+' · '+sync.githubSettings()?.branch" (cvExecute)="refresh()">
       <cv-icon name="refresh" [size]="15" />Sincronizar ahora</button
-    >}<button type="button" class="secondary" [attr.aria-busy]="action()==='disconnect'" (click)="disconnect()">Desconectar</button>
+    >}<button type="button" class="secondary" [attr.aria-busy]="action()==='disconnect'" cvDanger cvConfirm="Desconectar GitHub" [cvDetail]="sync.state().pendingPaths.length?'Quedan cambios pendientes. Se conservará la copia local sin enviarlos.':'Se conservará la bóveda local. No se borrará ningún archivo remoto.'" (cvExecute)="disconnect()">Desconectar</button>
   </div>
   }
 </fieldset>

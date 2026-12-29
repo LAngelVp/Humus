@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test';
+import { answer } from './confirm-action';
 export async function transferPng(surface: Locator, kind: 'paste' | 'drop') {
-  return surface.evaluate(async (element, eventName) => {
+  const contents = await surface.evaluate(async (element, eventName) => {
     const canvas = document.createElement('canvas');
     canvas.width = 3;
     canvas.height = 2;
@@ -17,4 +18,6 @@ export async function transferPng(surface: Locator, kind: 'paste' | 'drop') {
     );
     return canvas.toDataURL('image/png').split(',')[1];
   }, kind);
+  await answer(surface.page(), 'Insertar imagen');
+  return contents;
 }

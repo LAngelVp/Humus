@@ -15,6 +15,8 @@ import { GitHubPreview, SyncResult, VaultSyncService } from '../../core/services
 import { IconComponent } from '../../shared/ui/icon';
 import { syncMessages } from './sync-panel';
 import { ActionProgress } from '../../core/state/action-progress';
+import { ActionFeedback } from '../../core/state/action-feedback';
+import { ConfirmAction } from '../../shared/directives/confirm-action';
 
 const initial: GitHubSyncConfig = {
   owner: '',
@@ -27,12 +29,13 @@ const initial: GitHubSyncConfig = {
 
 @Component({
   selector: 'cv-github-sync',
-  imports: [IconComponent],
+  imports: [IconComponent, ConfirmAction],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './github-sync-panel.html',
   styleUrl: './github-sync-panel.css',
 })
 export class GitHubSyncPanel {
+  private readonly feedback = inject(ActionFeedback);
   private readonly actions = inject(ActionProgress);
   protected readonly sync = inject(VaultSyncService);
   readonly backupRequested = output<void>();
@@ -105,9 +108,10 @@ export class GitHubSyncPanel {
   }
   private report(result: SyncResult<unknown>, ok: string) {
     this.error.set(!result.ok);
-    this.message.set(result.ok ? ok : syncMessages[result.error.code]);
+    if (result.ok) this.feedback.notify(ok);
+    this.message.set(result.ok ? '' : syncMessages[result.error.code]);
   }
-  private describe(access: GitHubAccess) {
+  protected describe(access: GitHubAccess) {
     return (
       (access.unborn
         ? `Repositorio sin commits. La escritura en ${access.branch} se verificará al inicializarlo.`
@@ -184,11 +188,6 @@ export class GitHubSyncPanel {
     });
   }
   protected disconnect() {
-    if (
-      this.sync.state().pendingPaths.length &&
-      !window.confirm('Hay cambios pendientes. ¿Conservar la copia local y desconectar GitHub sin enviarlos?')
-    )
-      return;
     void this.run('disconnect', 'Desconectando GitHub…', async () => {
       const result = await this.sync.disconnectGitHub();
       if (result.ok) this.reset();

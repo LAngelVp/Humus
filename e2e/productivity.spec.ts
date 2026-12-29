@@ -1,3 +1,4 @@
+import { command, answer } from '../testing/confirm-action';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
@@ -20,9 +21,9 @@ test('navega a otra ficha desde la misma ruta y abre módulos sin red antes de v
   const input = page.getByRole('textbox', { name: 'URL de inspiración' });
   for (const name of ['primera', 'segunda']) {
     await input.fill('https://example.org/' + name);
-    await page.getByRole('button', { name: 'Guardar enlace' }).click();
+    await command(page.getByRole('button', { name: 'Guardar enlace' }), "Guardar enlace");
     await page.getByRole('textbox', { name: 'Título del enlace' }).fill(name);
-    await page.getByRole('button', { name: 'Guardar ficha' }).click();
+    await command(page.getByRole('button', { name: 'Guardar ficha' }), "Guardar ficha");
   }
   await page.keyboard.press('Control+k');
   const palette = page.getByRole('dialog', { name: 'Paleta de comandos' });
@@ -45,11 +46,11 @@ test('navega a otra ficha desde la misma ruta y abre módulos sin red antes de v
     .toBe(true);
   await context.setOffline(true);
   try {
-    await page.getByRole('button', { name: 'Nueva nota', exact: true }).click();
+    await command(page.getByRole('button', { name: 'Nueva nota', exact: true }), "Crear nota");
     await page
       .getByRole('textbox', { name: 'Markdown de la nota' })
       .fill('Sin red desde la primera apertura.');
-    await page.getByRole('button', { name: 'Guardar nota' }).click();
+    await command(page.getByRole('button', { name: 'Guardar nota' }), "Guardar nota");
     await page.getByRole('link', { name: 'Ver grafo', exact: true }).click();
     await expect(page.locator('canvas')).toBeVisible();
     await page.getByRole('link', { name: 'Explorador', exact: true }).click();
@@ -65,7 +66,7 @@ test('paleta por botón y ambos atajos; habilitar destinos es explícito y Escap
   await page.goto('/');
   const settings = page.getByRole('button', { name: 'Configuración', exact: true });
   await settings.click();
-  await page.getByRole('button', { name: 'Solo Escritura', exact: true }).click();
+  await command(page.getByRole('button', { name: 'Solo Escritura', exact: true }), "Aplicar perfil del espacio");
   await page.keyboard.press('Escape');
   const trigger = page.getByRole('button', { name: 'Paleta de comandos', exact: true });
   await trigger.click();
@@ -81,6 +82,7 @@ test('paleta por botón y ambos atajos; habilitar destinos es explícito y Escap
   await search.fill('tema');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
+  await answer(page, 'Cambiar tema');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'violet');
   await expect(trigger).toBeFocused();
   await page.keyboard.press('Meta+k');
@@ -135,7 +137,7 @@ test('dicta sin duplicar, cancela, rechaza callbacks tardíos y conserva captura
   await open.click();
   const text = capture.getByRole('textbox', { name: 'Idea para Inbox' });
   await text.fill('Texto manual');
-  await capture.getByRole('button', { name: 'Dictar por voz' }).click();
+  await command(capture.getByRole('button', { name: 'Dictar por voz' }), "Activar micrófono");
   await page.evaluate(() => window.cvVoice.emit('provis', false));
   await expect(capture.getByText('provis', { exact: true })).toBeVisible();
   await page.evaluate(() => {
@@ -143,23 +145,23 @@ test('dicta sin duplicar, cancela, rechaza callbacks tardíos y conserva captura
     window.cvVoice.emit('voz final', true);
   });
   await expect(text).toHaveValue('Texto manual voz final');
-  await capture.getByRole('button', { name: 'Guardar en Inbox' }).click();
+  await command(capture.getByRole('button', { name: 'Guardar en Inbox' }), "Guardar captura en Inbox");
   await expect(capture).toBeHidden();
   expect(await page.evaluate(() => window.cvVoice.active)).toBe(false);
   await page.goto('/inspiracion');
   await open.click();
-  await capture.getByRole('button', { name: 'Dictar por voz' }).click();
+  await command(capture.getByRole('button', { name: 'Dictar por voz' }), "Activar micrófono");
   await capture.getByRole('button', { name: 'Cancelar', exact: true }).click();
   await page.evaluate(() => {
     window.cvVoice.emit('tardío', true);
     window.cvVoice.denied = true;
   });
   await open.click();
-  await capture.getByRole('button', { name: 'Dictar por voz' }).click();
+  await command(capture.getByRole('button', { name: 'Dictar por voz' }), "Activar micrófono");
   await expect(capture.getByText(/Permiso denegado/)).toBeVisible();
   await expect(text).toHaveValue('');
   await text.fill('Otra manual');
-  await capture.getByRole('button', { name: 'Guardar en Inbox' }).click();
+  await command(capture.getByRole('button', { name: 'Guardar en Inbox' }), "Guardar captura en Inbox");
   await expect(capture).toBeHidden();
   const notes = await page.evaluate(
     () => JSON.parse(localStorage.getItem('crimson-vault:v1')!).snapshot.notes,
@@ -181,9 +183,9 @@ test('el Pomodoro reconcilia el plazo real al volver y tras recargar sin duplica
   const trigger = page.getByRole('button', { name: /^Pomodoro: \d\d:\d\d$/ }),
     panel = page.getByRole('dialog', { name: 'Pomodoro' });
   await trigger.click();
-  await panel.getByRole('button', { name: 'Iniciar' }).click();
-  await panel.getByRole('button', { name: 'Pausar' }).click();
-  await panel.getByRole('button', { name: 'Reanudar' }).click();
+  await command(panel.getByRole('button', { name: 'Iniciar' }), "Iniciar Pomodoro");
+  await command(panel.getByRole('button', { name: 'Pausar' }), "Pausar Pomodoro");
+  await command(panel.getByRole('button', { name: 'Reanudar' }), "Reanudar Pomodoro");
   await page.evaluate(() => {
     sessionStorage.setItem('cv-clock', '1501000');
     document.dispatchEvent(new Event('visibilitychange'));
@@ -195,13 +197,13 @@ test('el Pomodoro reconcilia el plazo real al volver y tras recargar sin duplica
   await page.reload();
   await trigger.click();
   await expect(panel.getByText('1 sprints completados')).toBeVisible();
-  await panel.getByRole('button', { name: 'Reanudar' }).click();
+  await command(panel.getByRole('button', { name: 'Reanudar' }), "Reanudar Pomodoro");
   await page.evaluate(() => {
     sessionStorage.setItem('cv-clock', '1802000');
     window.dispatchEvent(new Event('focus'));
   });
   await expect(panel.getByText('Concentración', { exact: true })).toBeVisible();
-  await panel.getByRole('button', { name: 'Restablecer' }).click();
+  await command(panel.getByRole('button', { name: 'Restablecer' }), "Restablecer Pomodoro");
   await page.keyboard.press('Escape');
   await expect(
     page.locator('dt').filter({ hasText: 'Sprints completados' }).locator('..').locator('dd'),
@@ -222,7 +224,7 @@ test('Inbox a calendario, descarga real, restauración completa y edición local
   await expect(capture.getByRole('button', { name: 'Dictar por voz' })).toBeDisabled();
   await capture.getByRole('textbox', { name: 'Título de captura' }).fill('Idea del episodio');
   await capture.getByRole('textbox', { name: 'Idea para Inbox' }).fill('Primera escena.');
-  await capture.getByRole('button', { name: 'Guardar en Inbox' }).click();
+  await command(capture.getByRole('button', { name: 'Guardar en Inbox' }), "Guardar captura en Inbox");
   await expect(capture).toBeHidden();
   const palette = page.getByRole('dialog', { name: 'Paleta de comandos' });
   await page.keyboard.press('Control+k');
@@ -232,9 +234,9 @@ test('Inbox a calendario, descarga real, restauración completa y edición local
   await page.getByRole('link', { name: 'Centro de mando' }).click();
   await page.getByRole('link', { name: 'Guardar link' }).click();
   await page.getByRole('textbox', { name: 'URL de inspiración' }).fill('https://example.org/episodio');
-  await page.getByRole('button', { name: 'Guardar enlace' }).click();
+  await command(page.getByRole('button', { name: 'Guardar enlace' }), "Guardar enlace");
   await page.getByRole('textbox', { name: 'Título del enlace' }).fill('Referencia episodio');
-  await page.getByRole('button', { name: 'Guardar ficha' }).click();
+  await command(page.getByRole('button', { name: 'Guardar ficha' }), "Guardar ficha");
   await page.keyboard.press('Control+k');
   await palette.getByRole('combobox').fill('Referencia episodio');
   await page.keyboard.press('Enter');
@@ -243,16 +245,16 @@ test('Inbox a calendario, descarga real, restauración completa y edición local
   await palette.getByRole('combobox').fill('Pipeline editorial');
   await page.keyboard.press('Enter');
   await page.getByRole('textbox', { name: 'Nueva pieza' }).fill('Episodio');
-  await page.getByRole('button', { name: 'Crear pieza' }).click();
+  await command(page.getByRole('button', { name: 'Crear pieza' }), "Crear pieza");
   const detail = page.getByRole('region', { name: 'Detalle de pieza' });
   await detail.getByRole('combobox', { name: 'Nota vinculada' }).selectOption({ label: 'Idea del episodio' });
   await detail
     .getByRole('combobox', { name: 'Inspiración vinculada' })
     .selectOption({ label: 'Referencia episodio' });
   await detail.getByLabel('Fecha editorial').fill('2027-01-07');
-  await detail.getByRole('button', { name: 'Guardar pieza' }).click();
+  await command(detail.getByRole('button', { name: 'Guardar pieza' }), "Guardar pieza");
   await detail.getByRole('textbox', { name: 'Nueva tarea' }).fill('Publicar');
-  await detail.getByRole('button', { name: 'Añadir tarea' }).click();
+  await command(detail.getByRole('button', { name: 'Añadir tarea' }), "Añadir tarea");
   await page.getByRole('link', { name: 'Ver calendario' }).click();
   await expect(
     page.getByRole('region', { name: '2027-01-07' }).getByRole('button', { name: 'Episodio' }),
@@ -262,16 +264,16 @@ test('Inbox a calendario, descarga real, restauración completa y edición local
   const settings = page.getByRole('dialog', { name: 'Configuración' });
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    settings.getByRole('button', { name: 'Exportar respaldo' }).click(),
+    command(settings.getByRole('button', { name: 'Exportar respaldo' }), "Exportar respaldo"),
   ]);
   const bytes = await readFile((await download.path())!),
     backup = JSON.parse(bytes.toString('utf8'));
   expect(backup.snapshot.pipeline[0].noteId).toBe(backup.snapshot.notes[0].id);
   expect(backup.snapshot.pipeline[0].inspirationId).toBe(backup.snapshot.links[0].id);
-  await settings.getByRole('button', { name: 'Violeta', exact: true }).click();
+  await command(settings.getByRole('button', { name: 'Violeta', exact: true }), "Cambiar tema");
   await settings
     .locator('input[type=file]')
-    .setInputFiles({ name: 'restaurar.json', mimeType: 'application/json', buffer: bytes });
+    .setInputFiles({ name: 'restaurar.json', mimeType: 'application/json', buffer: bytes }).then(() => answer(page, "Importar JSON"));
   await settings.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', backup.snapshot.config.theme);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('crimson-vault:v1')!).snapshot)).toEqual(
@@ -284,7 +286,7 @@ test('Inbox a calendario, descarga real, restauración completa y edición local
     await palette.getByRole('combobox').fill('Idea del episodio');
     await page.keyboard.press('Enter');
     await page.getByRole('textbox', { name: 'Markdown de la nota' }).fill('Edición sin conexión.');
-    await page.getByRole('button', { name: 'Guardar nota' }).click();
+    await command(page.getByRole('button', { name: 'Guardar nota' }), "Guardar nota");
     await expect(page).toHaveURL(url=>url.pathname==='/boveda');
     expect(
       await page.evaluate(

@@ -1,3 +1,4 @@
+import { command, answer } from '../testing/confirm-action';
 import { expect,test } from '@playwright/test';
 import {transferPng} from '../testing/image-transfer';
 
@@ -26,7 +27,7 @@ test('recuerda la carpeta por navegador, pide permiso solo con gesto y no escrib
   const open = () => page.getByRole('button', { name: 'Configuración', exact: true }).click(),
     panel = page.getByRole('dialog', { name: 'Configuración' });
   await open();
-  await panel.getByRole('button', { name: 'Vincular carpeta' }).click();
+  await command(panel.getByRole('button', { name: 'Vincular carpeta' }), "Vincular carpeta");
   await expect(panel.getByLabel('Recordar esta carpeta en este navegador')).toBeChecked();
   await panel.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(panel.getByText('Carpeta recordada: recordada')).toBeVisible();
@@ -39,7 +40,7 @@ test('recuerda la carpeta por navegador, pide permiso solo con gesto y no escrib
   await open();
   await expect(panel.getByRole('button', { name: 'Reautorizar carpeta' })).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem('test-asked'))).toBeNull();
-  await panel.getByRole('button', { name: 'Reautorizar carpeta' }).click();
+  await command(panel.getByRole('button', { name: 'Reautorizar carpeta' }), "Reautorizar carpeta");
   await expect(panel.getByRole('status').filter({ hasText: 'Guardado en carpeta' })).toBeVisible();
   expect(
     await page.evaluate(() => [sessionStorage.getItem('test-picker'), sessionStorage.getItem('test-asked')]),
@@ -64,13 +65,13 @@ test('recuerda la carpeta por navegador, pide permiso solo con gesto y no escrib
       return (await (await dir.getFileHandle('hub-config.json')).getFile()).text();
     }),
   ).toBe(foreign);
-  await panel.getByRole('button', { name: 'Desvincular', exact: true }).click();
+  await command(panel.getByRole('button', { name: 'Desvincular', exact: true }), "Desvincular carpeta");
   await expect(panel.getByRole('status').filter({ hasText: 'Solo local' })).toBeVisible();
   await page.reload();
   await open();
   await expect(panel.getByRole('button', { name: 'Reautorizar carpeta' })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: 'Desvincular', exact: true })).toHaveCount(0);
-  await panel.getByRole('button', { name: 'Vincular carpeta' }).click();
+  await command(panel.getByRole('button', { name: 'Vincular carpeta' }), "Vincular carpeta");
   await panel.getByLabel('Recordar esta carpeta en este navegador').uncheck();
   await panel.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(panel.getByRole('status').filter({ hasText: 'Guardado en carpeta' })).toBeVisible();
@@ -81,7 +82,7 @@ test('recuerda la carpeta por navegador, pide permiso solo con gesto y no escrib
 });
 
 test('soltar imagen escribe bytes reales en assets de la carpeta sin convertirlos a texto',async({page})=>{
-  await page.addInitScript(()=>Object.defineProperty(window,'showDirectoryPicker',{value:async()=>(await navigator.storage.getDirectory()).getDirectoryHandle('imagenes-f9',{create:true})}));await page.goto('/');await page.getByRole('button',{name:'Configuración',exact:true}).click();const panel=page.getByRole('dialog',{name:'Configuración'});await panel.getByRole('button',{name:'Vincular carpeta'}).click();await panel.getByRole('button',{name:'Confirmar',exact:true}).click();await expect(panel.getByRole('status').filter({hasText:'Guardado en carpeta'})).toBeVisible();await page.keyboard.press('Escape');await page.getByRole('button',{name:'Nueva nota',exact:true}).click();const body=page.getByLabel('Markdown de la nota');const bytes=await transferPng(body,'drop');await expect(body).toHaveValue(/^!\[camara norte\]\(\.\.\/assets\/camara-norte-.*\.png\)$/);const path=(await body.inputValue()).split('../assets/')[1].slice(0,-1);await expect(page.getByRole('img',{name:'camara norte'})).toHaveJSProperty('naturalWidth',3);await page.getByRole('button',{name:'Guardar nota'}).click();await expect(page).toHaveURL(url=>url.pathname==='/boveda');await expect.poll(()=>page.evaluate(async filename=>{try{const root=await (await navigator.storage.getDirectory()).getDirectoryHandle('imagenes-f9'),dir=await root.getDirectoryHandle('assets'),file=await(await dir.getFileHandle(filename)).getFile();return btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())));}catch{return null;}},path)).toBe(bytes);
+  await page.addInitScript(()=>Object.defineProperty(window,'showDirectoryPicker',{value:async()=>(await navigator.storage.getDirectory()).getDirectoryHandle('imagenes-f9',{create:true})}));await page.goto('/');await page.getByRole('button',{name:'Configuración',exact:true}).click();const panel=page.getByRole('dialog',{name:'Configuración'});await command(panel.getByRole('button',{name:'Vincular carpeta'}), "Vincular carpeta");await panel.getByRole('button',{name:'Confirmar',exact:true}).click();await expect(panel.getByRole('status').filter({hasText:'Guardado en carpeta'})).toBeVisible();await page.keyboard.press('Escape');await command(page.getByRole('button',{name:'Nueva nota',exact:true}), "Crear nota");const body=page.getByLabel('Markdown de la nota');const bytes=await transferPng(body,'drop');await expect(body).toHaveValue(/^!\[camara norte\]\(\.\.\/assets\/camara-norte-.*\.png\)$/);const path=(await body.inputValue()).split('../assets/')[1].slice(0,-1);await expect(page.getByRole('img',{name:'camara norte'})).toHaveJSProperty('naturalWidth',3);await command(page.getByRole('button',{name:'Guardar nota'}), "Guardar nota");await expect(page).toHaveURL(url=>url.pathname==='/boveda');await expect.poll(()=>page.evaluate(async filename=>{try{const root=await (await navigator.storage.getDirectory()).getDirectoryHandle('imagenes-f9'),dir=await root.getDirectoryHandle('assets'),file=await(await dir.getFileHandle(filename)).getFile();return btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())));}catch{return null;}},path)).toBe(bytes);
 });
 
 test('organiza una rama por teclado con handles reales y solo elimina archivos administrados',async({page},info)=>{
@@ -93,7 +94,7 @@ test('organiza una rama por teclado con handles reales y solo elimina archivos a
     const put=async(dir:FileSystemDirectoryHandle,path:string,source:string)=>{const writer=await(await dir.getFileHandle(path,{create:true})).createWritable();await writer.write(source);await writer.close();};
     await put(serie,'Plano.md','---\nextra: azul # conservar\n---\nUna toma 🎬');await put(serie,'claqueta.txt','No administrado');await put(inbox,'Referencia.md','Abrir [[Guiones/Temporada/Plano|la toma]].');
   });
-  await page.getByRole('button',{name:'Configuración',exact:true}).click();const settings=page.getByRole('dialog',{name:'Configuración'});await settings.getByRole('button',{name:'Vincular carpeta'}).click();await settings.getByRole('button',{name:'Confirmar',exact:true}).click();await expect(settings.getByRole('status').filter({hasText:'Guardado en carpeta'})).toBeVisible();await page.keyboard.press('Escape');await page.getByRole('link',{name:/Abrir bóveda/}).click();
+  await page.getByRole('button',{name:'Configuración',exact:true}).click();const settings=page.getByRole('dialog',{name:'Configuración'});await command(settings.getByRole('button',{name:'Vincular carpeta'}), "Vincular carpeta");await settings.getByRole('button',{name:'Confirmar',exact:true}).click();await expect(settings.getByRole('status').filter({hasText:'Guardado en carpeta'})).toBeVisible();await page.keyboard.press('Escape');await page.getByRole('link',{name:/Abrir bóveda/}).click();
   const tree=page.getByRole('tree'),modal=page.getByRole('dialog'),crumbs=page.getByRole('navigation',{name:'Ruta de la bóveda'});
   if(info.project.name==='movil')await page.getByRole('button',{name:'Mostrar árbol'}).press('Enter');
   const guiones=tree.getByRole('treeitem',{name:'Guiones · 1 nota',exact:true});await guiones.focus();await page.keyboard.press('ArrowRight');await expect(guiones).toHaveAttribute('aria-expanded','true');await page.keyboard.press('ArrowRight');const serie=tree.getByRole('treeitem',{name:'Guiones/Temporada · 1 nota',exact:true});await expect(serie).toBeFocused();await page.keyboard.press('Shift+F10');
@@ -104,7 +105,7 @@ test('organiza una rama por teclado con handles reales y solo elimina archivos a
     return {old:await read('Guiones/Temporada/Plano.md'),next:await read('Ideas/Temporada/Plano.md'),newNote:await read('Ideas/Temporada/Sin título.md'),ref:await read('Inbox/Referencia.md'),originalAttachment:await read('Guiones/Temporada/claqueta.txt'),attachment:await read('Ideas/Temporada/audio.txt'),catalog:JSON.parse((await read('hub-config.json'))!)};
   });
   const moved=await disk();expect(moved.old).toBeNull();expect(moved.next).toContain('extra: azul # conservar');expect(moved.ref).toContain('[[Ideas/Temporada/Plano|la toma]]');expect(moved.originalAttachment).toBe('No administrado');
-  await page.getByRole('button',{name:'Nueva nota aquí',exact:true}).press('Enter');await expect(page.locator('.feature-title .eyebrow')).toHaveText('Ideas/Temporada/Sin título.md');await page.getByRole('link',{name:'Explorador',exact:true}).click();await expect(crumbs.getByRole('button',{name:'Temporada'})).toHaveAttribute('aria-current','location');
+  await page.getByRole('button',{name:'Nueva nota aquí',exact:true}).press('Enter').then(() => answer(page, "Crear nota"));await expect(page.locator('.feature-title .eyebrow')).toHaveText('Ideas/Temporada/Sin título.md');await page.getByRole('link',{name:'Explorador',exact:true}).click();await expect(crumbs.getByRole('button',{name:'Temporada'})).toHaveAttribute('aria-current','location');
   await page.evaluate(async()=>{const root=await(await navigator.storage.getDirectory()).getDirectoryHandle('explorador-f7'),folder=await(await root.getDirectoryHandle('Ideas')).getDirectoryHandle('Temporada'),writer=await(await folder.getFileHandle('audio.txt',{create:true})).createWritable();await writer.write('Conservar audio');await writer.close();});
   if(info.project.name==='movil')await page.getByRole('button',{name:'Mostrar árbol'}).press('Enter');
   const remove=async()=>{const line=tree.getByRole('treeitem',{name:'Ideas/Temporada · 2 notas',exact:true});await line.focus();await page.keyboard.press('Shift+F10');await modal.getByRole('button',{name:'Eliminar carpeta',exact:true}).press('Enter');await expect(modal).toContainText('2 notas');};
@@ -118,13 +119,13 @@ test('adopta Markdown en un directorio real de origen sin modificar adjuntos; re
   await page.evaluate(async()=>{const dir=await(await navigator.storage.getDirectory()).getDirectoryHandle('fase2',{create:true});
     for(const [name,value] of [['Luz.md','---\ncolor: azul # privado\n---\nUna idea'],['adjunto.txt','intacto']]){const writer=await(await dir.getFileHandle(name,{create:true})).createWritable();await writer.write(value);await writer.close();}});
   const open=()=>page.getByRole('button',{name:'Configuración',exact:true}).click();await open();
-  const panel=page.getByRole('dialog',{name:'Configuración'});await panel.getByRole('button',{name:'Vincular carpeta'}).click();await expect(panel.getByText('Abrir carpeta',{exact:true})).toBeVisible();
+  const panel=page.getByRole('dialog',{name:'Configuración'});await command(panel.getByRole('button',{name:'Vincular carpeta'}), "Vincular carpeta");await expect(panel.getByText('Abrir carpeta',{exact:true})).toBeVisible();
   await panel.getByRole('button',{name:'Confirmar',exact:true}).click();await expect(panel.getByRole('status').filter({hasText:'Guardado en carpeta'})).toBeVisible();
-  await panel.getByRole('button',{name:'Violeta',exact:true}).click();await expect.poll(()=>page.evaluate(async()=>{const dir=await(await navigator.storage.getDirectory()).getDirectoryHandle('fase2');return JSON.parse(await(await(await dir.getFileHandle('hub-config.json')).getFile()).text()).config.theme;})).toBe('violet');
+  await command(panel.getByRole('button',{name:'Violeta',exact:true}), "Cambiar tema");await expect.poll(()=>page.evaluate(async()=>{const dir=await(await navigator.storage.getDirectory()).getDirectoryHandle('fase2');return JSON.parse(await(await(await dir.getFileHandle('hub-config.json')).getFile()).text()).config.theme;})).toBe('violet');
   const snapshot=await page.evaluate(()=>JSON.parse(localStorage.getItem('crimson-vault:v1')!).snapshot);
   await page.reload();await expect(page.locator('html')).toHaveAttribute('data-theme','violet');await open();
-  const input=panel.locator('input[type=file]');await input.setInputFiles({name:'mal.json',mimeType:'application/json',buffer:Buffer.from('{')});await expect(panel.getByText('El archivo o sus referencias no son válidos.')).toBeVisible();
-  await input.setInputFiles({name:'copia.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'crimson-vault',exportedAt:new Date().toISOString(),snapshot}))});await panel.getByRole('button',{name:'Confirmar',exact:true}).click();
+  const input=panel.locator('input[type=file]');await input.setInputFiles({name:'mal.json',mimeType:'application/json',buffer:Buffer.from('{')}).then(() => answer(page, "Importar JSON"));await expect(panel.getByText('El archivo o sus referencias no son válidos.')).toBeVisible();
+  await input.setInputFiles({name:'copia.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'crimson-vault',exportedAt:new Date().toISOString(),snapshot}))}).then(() => answer(page, "Importar JSON"));await panel.getByRole('button',{name:'Confirmar',exact:true}).click();
   await expect(panel.getByRole('status').filter({hasText:'Solo local'})).toBeVisible();
   const onDisk=await page.evaluate(async()=>{const dir=await(await navigator.storage.getDirectory()).getDirectoryHandle('fase2');const read=async(name:string)=>(await(await dir.getFileHandle(name)).getFile()).text();return [await read('Luz.md'),await read('adjunto.txt')];});expect(onDisk).toEqual(['---\ncolor: azul # privado\n---\nUna idea','intacto']);
 });

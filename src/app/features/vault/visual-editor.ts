@@ -33,6 +33,8 @@ import { VisualMarkdown, visualSchema } from './visual-markdown';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
 import { imageHref } from '../../core/models/vault-image';
 import { ActionProgress } from '../../core/state/action-progress';
+import { ActionFeedback } from '../../core/state/action-feedback';
+import { ConfirmAction } from '../../shared/directives/confirm-action';
 
 @Component({
   selector: 'cv-visual-block',
@@ -103,13 +105,14 @@ export interface VisualEdit {
 
 @Component({
   selector: 'cv-visual-editor',
-  imports: [IconComponent],
+  imports: [IconComponent, ConfirmAction],
   templateUrl: './visual-editor.html',
   styleUrl: './visual-editor.css',
   encapsulation: ViewEncapsulation.None,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VisualEditor {
+  private readonly feedback = inject(ActionFeedback);
   private readonly actions = inject(ActionProgress);
   readonly path = input.required<string>();
   private readonly sync = inject(VaultSyncService);
@@ -121,31 +124,40 @@ export class VisualEditor {
       path = this.path(),
       owner = this.owner();
     this.imageError.set('');
-    return this.actions.run(
-      'Insertando imagen…',
-      async () => {
-        try {
-          const img = await this.sync.stageImage(file);
-          if (
-            view.isDestroyed ||
-            view.state.doc !== state.doc ||
-            this.path() !== path ||
-            this.owner() !== owner
-          )
-            throw Error('La nota cambió. Repite la inserción.');
-          const node = visualSchema.node('source_block', {
-            source: `![${img.label}](${imageHref(img.path, path)})`,
-          });
-          const tr = view.state.tr;
-          if (at === undefined) tr.setSelection(state.selection);
-          else tr.setSelection(Selection.near(tr.doc.resolve(at)));
-          view.dispatch(tr.replaceSelectionWith(node).scrollIntoView());
-          view.focus();
-        } catch (error) {
-          this.imageError.set(error instanceof Error ? error.message : 'No se pudo guardar la imagen.');
-        }
+    this.feedback.ask(
+      {
+        title: 'Insertar imagen',
+        detail: `${file.name} → ${path}`,
+        valid: () =>
+          !view.isDestroyed && view.state.doc === state.doc && this.owner() === owner && this.path() === path,
       },
-      `visual:image:${owner}:${at ?? state.selection.from}:${file.name}:${file.size}`,
+      () =>
+        void this.actions.run(
+          'Insertando imagen…',
+          async () => {
+            try {
+              const img = await this.sync.stageImage(file);
+              if (
+                view.isDestroyed ||
+                view.state.doc !== state.doc ||
+                this.path() !== path ||
+                this.owner() !== owner
+              )
+                throw Error('La nota cambió. Repite la inserción.');
+              const node = visualSchema.node('source_block', {
+                source: `![${img.label}](${imageHref(img.path, path)})`,
+              });
+              const tr = view.state.tr;
+              if (at === undefined) tr.setSelection(state.selection);
+              else tr.setSelection(Selection.near(tr.doc.resolve(at)));
+              view.dispatch(tr.replaceSelectionWith(node).scrollIntoView());
+              view.focus();
+            } catch (error) {
+              this.imageError.set(error instanceof Error ? error.message : 'No se pudo guardar la imagen.');
+            }
+          },
+          `visual:image:${owner}:${at ?? state.selection.from}:${file.name}:${file.size}`,
+        ),
     );
   }
   readonly source = input.required<string>();

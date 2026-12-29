@@ -1,3 +1,4 @@
+import { command } from '../testing/confirm-action';
 import { expect, test } from '@playwright/test';
 import { parse } from 'yaml';
 test.use({ serviceWorkers: 'block' });
@@ -31,7 +32,7 @@ test('suite de creador: B-Roll YAML, derivación idempotente, calendario y mapa 
     });
   await page.getByRole('button', { name: 'Configuración', exact: true }).click();
   const settings = page.getByRole('dialog', { name: 'Configuración' });
-  await settings.getByRole('button', { name: 'Vincular carpeta' }).click();
+  await command(settings.getByRole('button', { name: 'Vincular carpeta' }), "Vincular carpeta");
   await settings.getByRole('button', { name: 'Confirmar', exact: true }).click();
   await expect(settings.getByRole('status').filter({ hasText: 'Guardado en carpeta' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -45,9 +46,9 @@ test('suite de creador: B-Roll YAML, derivación idempotente, calendario y mapa 
   const creator = page.getByRole('region', { name: 'Producción de la nota' });
   await creator.locator('summary').click();
   await creator.getByLabel('Nueva toma').fill('Plano del escenario');
-  await creator.getByRole('button', { name: 'Añadir toma' }).click();
+  await command(creator.getByRole('button', { name: 'Añadir toma' }), "Añadir toma");
   const mark = creator.getByRole('checkbox', { name: 'Toma completada: Plano del escenario' });
-  await mark.check();
+  await command(mark, "Actualizar toma");
   await expect.poll(raw).toContain('done: true');
   const stored = await raw();
   expect(stored).toContain('externo: azul # conservar');
@@ -55,7 +56,7 @@ test('suite de creador: B-Roll YAML, derivación idempotente, calendario y mapa 
   const yaml = parse(stored.split(/^---\s*$/m)[1]);
   expect(yaml['cv-b-roll']).toMatchObject([{ text: 'Plano del escenario', done: true }]);
   const derive = creator.getByRole('button', { name: 'Derivar piezas' });
-  await derive.click();
+  await command(derive, "Derivar piezas");
   await expect(page.getByText('Piezas creadas: 4.')).toBeVisible();
   await creator.getByRole('link', { name: '4 derivadas' }).click();
   const detail = page.getByRole('region', { name: 'Detalle de pieza' });
@@ -63,7 +64,7 @@ test('suite de creador: B-Roll YAML, derivación idempotente, calendario y mapa 
   await expect(page.locator('.board article')).toHaveCount(4);
   await detail.getByRole('combobox', { name: 'Etapa', exact: true }).selectOption('published');
   await detail.getByLabel('Fecha editorial').fill('2027-01-19');
-  await detail.getByRole('button', { name: 'Guardar pieza' }).click();
+  await command(detail.getByRole('button', { name: 'Guardar pieza' }), "Guardar pieza");
   await expect(page.getByText('Pieza guardada.')).toBeVisible();
   await page.getByRole('link', { name: 'Ver calendario' }).click();
   await expect(
@@ -74,7 +75,7 @@ test('suite de creador: B-Roll YAML, derivación idempotente, calendario y mapa 
   await page.goto(url);
   await creator.locator('summary').click();
   await expect(mark).toBeChecked();
-  await derive.click();
+  await command(derive, "Derivar piezas");
   await expect(page.getByText('Las cuatro piezas ya están vinculadas.')).toBeVisible();
   const data = await page.evaluate(() => JSON.parse(localStorage.getItem('crimson-vault:v1')!).snapshot);
   expect(data.pipeline).toHaveLength(4);
@@ -101,7 +102,7 @@ test('suite de creador: B-Roll YAML, derivación idempotente, calendario y mapa 
   await page.clock.setFixedTime(new Date(noon));
   await page.getByRole('button', { name: /^Pomodoro: / }).click();
   const timer = page.getByRole('dialog', { name: 'Pomodoro', exact: true });
-  await timer.getByRole('button', { name: 'Iniciar' }).click();
+  await command(timer.getByRole('button', { name: 'Iniciar' }), "Iniciar Pomodoro");
   await expect(timer.getByRole('button', { name: 'Pausar' })).toBeVisible();
   await page.clock.setFixedTime(new Date(noon + 1501000));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -115,7 +116,7 @@ test('teleprompter flotante reproduce en ventana y recupera el modal al bloquear
   context,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Nueva nota', exact: true }).click();
+  await command(page.getByRole('button', { name: 'Nueva nota', exact: true }), "Crear nota");
   const body = page.getByLabel('Markdown de la nota');
   await body.fill('## Guion flotante\n\n' + ('Lectura en el estudio. '.repeat(24) + '\n\n').repeat(18));
   const trigger = page.getByRole('button', { name: 'Teleprompter flotante', exact: true });
@@ -129,7 +130,7 @@ test('teleprompter flotante reproduce en ventana y recupera el modal al bloquear
       },
     }),
   );
-  const [child] = await Promise.all([context.waitForEvent('page'), trigger.click()]);
+  const [child] = await Promise.all([context.waitForEvent('page'), command(trigger, "Abrir teleprompter flotante")]);
   await expect(child).toHaveTitle('Teleprompter · Humus Inspiration');
   await expect(child.locator('article')).toContainText('Guion flotante');
   await child.getByLabel('Espejo').check();
@@ -139,9 +140,18 @@ test('teleprompter flotante reproduce en ventana y recupera el modal al bloquear
   await child.getByRole('button', { name: 'Reproducir' }).click();
   await expect.poll(() => child.locator('main').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   await child.getByRole('button', { name: 'Pausar' }).click();
-  await Promise.all([child.waitForEvent('close'), child.getByRole('button', { name: 'Cerrar' }).click()]);
+  const closeButton = child.getByRole('button', { name: 'Cerrar' });
+  const clicked = context.waitForEvent('console', message => message.page() === child && message.text() === 'test:prompter-close-click');
+  await closeButton.evaluate(element => {
+    element.addEventListener('click', event => {
+      if (event.isTrusted) console.debug('test:prompter-close-click');
+    }, { capture: true, once: true });
+  });
+  await Promise.all([clicked, child.waitForEvent('close'), closeButton.click().catch((error: unknown) => {
+    if (!child.isClosed() || !(error instanceof Error) || !error.message.includes('Target page, context or browser has been closed')) throw error;
+  })]);
   await page.bringToFront();
-  const [next] = await Promise.all([context.waitForEvent('page'), trigger.click()]);
+  const [next] = await Promise.all([context.waitForEvent('page'), command(trigger, "Abrir teleprompter flotante")]);
   await expect(next).toHaveTitle('Teleprompter · Humus Inspiration');
   await body.fill('Texto actualizado en directo');
   await expect(next.locator('article')).toHaveText('Texto actualizado en directo');
@@ -155,7 +165,7 @@ test('teleprompter flotante reproduce en ventana y recupera el modal al bloquear
     Object.defineProperty(window, 'documentPictureInPicture', { configurable: true, value: undefined });
     Object.defineProperty(window, 'open', { configurable: true, value: () => null });
   });
-  await trigger.click();
+  await command(trigger, "Abrir teleprompter flotante");
   const modal = page.getByRole('dialog', { name: 'Lectura inmersiva' });
   await expect(modal.getByRole('button', { name: 'Reproducir' })).toBeVisible();
   await modal.getByRole('button', { name: 'Salir' }).click();

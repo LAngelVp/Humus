@@ -13,10 +13,10 @@
   <div class="commands">
     @if(req.item.kind==='folder'){@if(path()){<button type="button" data-initial (click)="choose('style')">
       <cv-icon name="theme" />Personalizar carpeta</button
-    >}<button type="button" (click)="createNote()"><cv-icon name="file" />Nueva nota aquí</button
+    >}<button type="button" cvConfirm="Crear nota" [cvDetail]="path()||'Bóveda'" (cvExecute)="createNote()"><cv-icon name="file" />Nueva nota aquí</button
     ><button type="button" (click)="choose('newFolder')">
       <cv-icon name="folder-plus" />Crear subcarpeta</button
-    >} @if(path()){<button type="button" (click)="pin()">
+    >} @if(path()){<button type="button" cvConfirm="Cambiar elemento fijado" [cvDetail]="path()" (cvExecute)="pin()">
       <cv-icon
         [name]="store.isPinned(req.item)?'unpin':'pin'"
       />{{store.isPinned(req.item)?'Desfijar':'Fijar'}} {{req.item.kind==='folder'?'carpeta':'nota'}}

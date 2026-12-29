@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { Preview, SyncCode, SyncResult, VaultSyncService } from '../../core/services/vault-sync.service';
 import { githubMessages } from '../../core/models/github-sync';
 import { ActionProgress } from '../../core/state/action-progress';
+import { ActionFeedback } from '../../core/state/action-feedback';
 
 export const syncMessages: Record<SyncCode, string> = {
   ...githubMessages,
@@ -84,8 +85,17 @@ export const syncMessages: Record<SyncCode, string> = {
   `,
 })
 export class SyncPanel {
-  private readonly actions=inject(ActionProgress);
-  private readonly labels={ 'Vincular carpeta':'Abriendo carpeta…','Importar JSON':'Leyendo respaldo…','Actualizar carpeta':'Actualizando carpeta…','Reautorizar carpeta':'Reautorizando carpeta…','Resolver conflicto':'Resolviendo conflicto…',Confirmar:'Vinculando carpeta…',Desvincular:'Desvinculando carpeta…' } as const;
+  private readonly feedback = inject(ActionFeedback);
+  private readonly actions = inject(ActionProgress);
+  private readonly labels = {
+    'Vincular carpeta': 'Abriendo carpeta…',
+    'Importar JSON': 'Leyendo respaldo…',
+    'Actualizar carpeta': 'Actualizando carpeta…',
+    'Reautorizar carpeta': 'Reautorizando carpeta…',
+    'Resolver conflicto': 'Resolviendo conflicto…',
+    Confirmar: 'Vinculando carpeta…',
+    Desvincular: 'Desvinculando carpeta…',
+  } as const;
   protected readonly sync = inject(VaultSyncService);
   protected readonly preview = signal<Preview | null>(null);
   protected readonly message = signal('');
@@ -93,12 +103,32 @@ export class SyncPanel {
   protected readonly messages = syncMessages;
   protected readonly busy = signal('');
   protected readonly remember = signal(true);
-  private async run(label: keyof typeof this.labels, work: () => Promise<void>) {
+  private run(label: keyof typeof this.labels, work: () => Promise<void>, detail = '') {
+    if (this.busy()) return;
+    if (label === 'Confirmar') return this.perform(label, work);
+    const revision = this.sync.state().revision,
+      vaultId = this.sync.snapshot().vaultId;
+    return this.feedback.ask(
+      {
+        title: label === 'Desvincular' ? 'Desvincular carpeta' : label,
+        detail,
+        danger: label === 'Desvincular' || label === 'Resolver conflicto',
+        valid: () => this.sync.snapshot().vaultId === vaultId && this.sync.state().revision === revision,
+      },
+      () => void this.perform(label, work),
+    );
+  }
+  private async perform(label: keyof typeof this.labels, work: () => Promise<void>) {
     if (this.busy()) return;
     this.busy.set(label);
     this.message.set('');
     try {
-      await this.actions.run(label==='Confirmar' && this.preview()?.kind==='backup'?'Restaurando respaldo…':this.labels[label], work);
+      await this.actions.run(
+        label === 'Confirmar' && this.preview()?.kind === 'backup'
+          ? 'Restaurando respaldo…'
+          : this.labels[label],
+        work,
+      );
     } catch {
       this.message.set(syncMessages.io);
     } finally {
@@ -116,10 +146,14 @@ export class SyncPanel {
       file = input.files?.[0];
     input.value = '';
     if (file)
-      return this.run('Importar JSON', async () => {
-        this.bytes.set(file.size);
-        this.show(await this.sync.previewImport(file));
-      });
+      return this.run(
+        'Importar JSON',
+        async () => {
+          this.bytes.set(file.size);
+          this.show(await this.sync.previewImport(file));
+        },
+        file.name,
+      );
     return;
   }
   private show(result: SyncResult<Preview>) {
@@ -127,7 +161,8 @@ export class SyncPanel {
     this.message.set(result.ok ? '' : syncMessages[result.error.code]);
   }
   private report(result: SyncResult) {
-    this.message.set(result.ok ? 'Operación completada.' : syncMessages[result.error.code]);
+    if (result.ok) this.feedback.notify('Operación completada.');
+    this.message.set(result.ok ? '' : syncMessages[result.error.code]);
   }
   protected refresh() {
     return this.run('Actualizar carpeta', async () => this.report(await this.sync.refresh()));
@@ -139,8 +174,11 @@ export class SyncPanel {
     id: Parameters<VaultSyncService['resolveConflict']>[0],
     choice: 'use-folder' | 'keep-local',
   ) {
-    return this.run('Resolver conflicto', async () =>
-      this.report(await this.sync.resolveConflict(id, choice)),
+    const path = this.sync.state().conflicts.find((item) => item.id === id)?.path;
+    return this.run(
+      'Resolver conflicto',
+      async () => this.report(await this.sync.resolveConflict(id, choice)),
+      `${path ?? ''}: ${choice === 'keep-local' ? 'conservar la versión local' : 'usar la versión de la carpeta'}.`,
     );
   }
   protected confirm(item: Preview) {
@@ -160,17 +198,28 @@ export class SyncPanel {
   protected cancel() {
     this.preview.set(null);
     this.sync.cancelPreview();
-    this.message.set('Operación cancelada.');
+    this.message.set('');
+    this.feedback.notify('Operación cancelada.');
   }
   protected disconnect() {
-    if (
-      !this.sync.state().pendingPaths.length ||
-      window.confirm('Quedan archivos pendientes. ¿Conservar la copia local y desvincular sin enviarlos?')
-    )
-      void this.run('Desvincular', async () => this.report(await this.sync.disconnectFolder()));
+    void this.run(
+      'Desvincular',
+      async () => this.report(await this.sync.disconnectFolder()),
+      this.sync.state().pendingPaths.length
+        ? 'Quedan archivos pendientes. Se conservará la copia local sin enviarlos.'
+        : 'Se olvidará el acceso. No se borrarán los archivos de la carpeta.',
+    );
   }
   download() {
-    void this.actions.run('Preparando respaldo…', () => this.exportFile(), 'backup:export');
+    const vault = this.sync.snapshot().vaultId;
+    this.feedback.ask(
+      {
+        title: 'Exportar respaldo',
+        detail: 'Se descargará una copia JSON de la bóveda local.',
+        valid: () => this.sync.snapshot().vaultId === vault,
+      },
+      () => void this.actions.run('Preparando respaldo…', () => this.exportFile(), 'backup:export'),
+    );
   }
   private exportFile() {
     const backup = this.sync.exportBackup();

@@ -13,7 +13,7 @@
     <div class="workbar">
       <label>Título<input #nameInput [value]="title()" (input)="change('title', nameInput.value)" /></label
       ><label>Etiquetas<input #tagsInput [value]="tags()" (input)="change('tags', tagsInput.value)" /></label
-      ><button type="button" class="primary save-note" [disabled]="closingAfterSave()" [attr.aria-busy]="closingAfterSave()" (click)="saveAndClose()">
+      ><button type="button" class="primary save-note" [disabled]="closingAfterSave()" [attr.aria-busy]="closingAfterSave()" cvConfirm="Guardar nota" [cvDetail]="current.path" (cvExecute)="saveAndClose()">
         {{ closingAfterSave() ? 'Guardando…' : 'Guardar nota' }}
       </button
       ><button
@@ -22,7 +22,7 @@
         title="Eliminar nota"
         aria-label="Eliminar nota"
         [disabled]="closingAfterSave()"
-        (click)="remove()"
+        cvConfirm="Eliminar nota" cvDanger [cvDetail]="'Se eliminará «'+current.path+'», incluido su borrador. Se conservarán las piezas y los adjuntos.'" (cvExecute)="remove()"
       >
         <cv-icon name="remove" /></button
       ><span role="status">{{ closingAfterSave() ? 'Guardando nota · ' : writing() ? 'Autoguardando · ' : dirty() ? 'Borrador · ' : '' }}{{ sync.label() }}</span>
@@ -31,14 +31,14 @@
     <div class="workbar">
       <div class="segmented" aria-label="Vista del editor">
         @for (view of views; track view[0]) {
-          <button [attr.aria-pressed]="mode() === view[0]" (click)="setView(view[0])">{{ view[1] }}</button>
+          <button [attr.aria-pressed]="mode() === view[0]" cvConfirm="Cambiar vista del editor" [cvDetail]="view[1]" (cvExecute)="setView(view[0])">{{ view[1] }}</button>
         }
       </div>
       <button
         type="button"
         class="secondary"
         [attr.aria-pressed]="mode() !== 'editor' && visual()"
-        (click)="toggleVisual()"
+        cvConfirm="Cambiar modo de edición" [cvDetail]="current.title" (cvExecute)="toggleVisual()"
       >
         <cv-icon [name]="mode() !== 'editor' && visual() ? 'reveal' : 'rename'" [size]="16" />{{
           mode() !== 'editor' && visual() ? 'Leer vista previa' : 'Escribir en vista previa'
@@ -47,9 +47,9 @@
       <button class="secondary" (click)="reader().open('zen', $event)">Zen</button
       ><button class="secondary" (click)="reader().open('prompter', $event)">Teleprompter</button
       ><a class="secondary" routerLink="/grafo">Grafo</a>
-      <button type="button" class="secondary" (click)="reader().float($event)"><cv-icon name="session" [size]="16"/>Teleprompter flotante</button>
+      <button #floatButton type="button" class="secondary" cvConfirm="Abrir teleprompter flotante" (cvExecute)="reader().float(floatButton)"><cv-icon name="session" [size]="16"/>Teleprompter flotante</button>
       @if(mode()!=='preview'){<button type="button" class="icon-btn" title="Insertar imagen" aria-label="Insertar imagen" (click)="imageFile.click()"><cv-icon name="inspiration"/></button><input hidden #imageFile type="file" accept="image/png,image/jpeg,image/webp" (change)="insertImage(imageFile.files?.[0]);imageFile.value=''"/>}
-      @if(sync.state().backend==='github'){<button type="button" class="secondary" (click)="openHistory()">Historial</button>}
+      @if(sync.state().backend==='github'){<button type="button" class="secondary" cvConfirm="Consultar historial" [cvDetail]="current.path" (cvExecute)="openHistory()">Historial</button>}
     </div>
     <cv-creator-panel [note]="current" [prepare]="prepareTools"/>
     @if (mode() !== 'preview') {
@@ -112,14 +112,14 @@
     <p class="muted">{{ parsed().wordCount }} palabras · {{ time(parsed().spokenSeconds) }} de voz</p>
     @if (message()) {
       <p role="alert">
-        {{ message() }} <button class="secondary" (click)="rebase()">Revisar guardado</button>
+        {{ message() }} <button class="secondary" cvConfirm="Reemplazar versión guardada" cvDanger [cvDetail]="'Se consultará el destino y el borrador sustituirá la versión de «'+current.path+'» solo si no ha cambiado.'" (cvExecute)="rebase()">Revisar guardado</button>
       </p>
     }
     <details>
       <summary>Plantillas</summary>
       <div class="workbar">
         @for (template of templates; track template.label) {
-          <button class="secondary" (click)="applyTemplate(template.body)">{{ template.label }}</button>
+          <button class="secondary" cvConfirm="Aplicar plantilla" [cvDanger]="!!body()" [cvDetail]="'Plantilla: '+template.label+'. '+(body()?'Reemplazará el contenido de «'+current.title+'».':current.title)" (cvExecute)="applyTemplate(template.body)">{{ template.label }}</button>
         }
       </div>
     </details>

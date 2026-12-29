@@ -113,7 +113,7 @@
             </button>
           }
         </nav>
-        <button type="button" class="primary" [disabled]="store.busy()" (click)="store.newNote()">
+        <button type="button" class="primary" [disabled]="store.busy()" cvConfirm="Crear nota" [cvDetail]="store.current().path||'Bóveda'" (cvExecute)="store.newNote()">
           <cv-icon name="plus" [size]="16" />Nueva nota aquí
         </button>
       </div>
@@ -148,7 +148,7 @@
             aria-label="Vista Bento"
             [disabled]="store.busy()"
             [attr.aria-pressed]="store.view() === 'bento'"
-            (click)="store.preference({ explorerView: 'bento' })"
+            cvConfirm="Usar vista Bento" (cvExecute)="store.preference({ explorerView: 'bento' })"
           >
             <cv-icon name="grid" [size]="16" /> Bento</button
           ><button
@@ -157,13 +157,13 @@
             aria-label="Lista compacta"
             [disabled]="store.busy()"
             [attr.aria-pressed]="store.view() === 'list'"
-            (click)="store.preference({ explorerView: 'list' })"
+            cvConfirm="Usar lista compacta" (cvExecute)="store.preference({ explorerView: 'list' })"
           >
             <cv-icon name="list" [size]="16" /> Lista
           </button>
         </div>
         <label
-          >Ordenar<select #sort [disabled]="store.busy()" (change)="order(sort.value)">
+          >Ordenar<select #sort [disabled]="store.busy()" cvConfirm="Cambiar orden de las notas" [cvPrevious]="store.sort()" (cvExecute)="order(sort.value)">
             <option value="modified" [selected]="store.sort() === 'modified'">Modificación</option>
             <option value="title" [selected]="store.sort() === 'title'">Título</option>
             <option value="spoken" [selected]="store.sort() === 'spoken'">Tiempo hablado</option>
@@ -183,7 +183,7 @@
             @for (template of templates; track template.label) {
               <button
                 type="button"
-                (click)="presets.open = false; store.newNote(store.current().path, template)"
+                cvConfirm="Crear nota desde plantilla" [cvDetail]="template.label+' · '+(store.current().path||'Bóveda')" (cvExecute)="presets.open = false; store.newNote(store.current().path, template)"
               >
                 {{ template.label }}
               </button>
@@ -253,7 +253,7 @@
                   "
                   [attr.aria-pressed]="store.isPinned({ kind: 'note', id: row.note.id })"
                   title="Fijar o desfijar nota"
-                  (click)="store.pin({ kind: 'note', id: row.note.id })"
+                  cvConfirm="Cambiar nota fijada" [cvDetail]="row.note.path" (cvExecute)="store.pin({ kind: 'note', id: row.note.id })"
                 >
                   <cv-icon name="pin" [size]="15" />
                 </button>

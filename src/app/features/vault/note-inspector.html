@@ -50,9 +50,6 @@
       [cvMarkdownPreview]="store.bodies().get(row.note.id)!.parsed.html"
       (click)="link($event)"
     ></article>
-    @if (message()) {
-      <p class="inspect-feedback" role="status">{{ message() }}</p>
-    }
     <h3>Enlaces salientes</h3>
     <ul class="inspect-links">
       @for (edge of details().outgoing; track $index) {
