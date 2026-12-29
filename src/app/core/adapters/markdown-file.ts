@@ -43,5 +43,5 @@ export function fromFiles(files: ReadonlyMap<string,string>, fallback: VaultSnap
     if (ids.has(note.id) || paths.has(pathKey(path))) throw new IdentityConflict(path);
     ids.add(note.id); paths.add(pathKey(path)); notes.push(note);
   }
-  return snapshotSchema.parse({ ...rest, notes:notes.sort((left,right) => left.path.localeCompare(right.path)) });
+  return snapshotSchema.parse({ ...rest, ...(rest.pinnedNoteIds?{pinnedNoteIds:rest.pinnedNoteIds.filter(id=>ids.has(id))}:{}), notes:notes.sort((left,right) => left.path.localeCompare(right.path)) });
 }

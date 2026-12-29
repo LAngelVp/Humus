@@ -18,7 +18,7 @@ const success = <Value>(value: Value): SyncResult<Value> => ({ok:true,value});
 const fail = (code:SyncCode,path:string|null=null): {ok:false;error:SyncIssue} => ({ok:false,error:{code,path}});
 const same = (left:unknown,right:unknown) => JSON.stringify(left) === JSON.stringify(right);
 const validFile = z.string().refine((value): boolean => value === catalogPath || validPath(value));
-const journalSchema = z.strictObject({ owner:z.uuid().nullable(), base:z.record(validFile,z.string().regex(/^[a-f0-9]{64}$/)), pending:z.array(validFile), github:z.strictObject({ target:z.string(), shas:z.record(validFile,gitSha), blocked:z.array(validFile) }).optional() });
+const journalSchema = z.strictObject({ owner:z.uuid().nullable(), base:z.record(validFile,z.string().regex(/^[a-f0-9]{64}$/)), pending:z.array(validFile), movedFrom:z.record(z.string().refine((value):boolean=>validPath(value)),z.uuid()).optional(), github:z.strictObject({ target:z.string(), shas:z.record(validFile,gitSha), blocked:z.array(validFile) }).optional() });
 const envelope = z.strictObject({ revision:z.int().nonnegative(),snapshot:snapshotSchema,journal:journalSchema });
 type Journal = z.infer<typeof journalSchema>;
 const blank = ():Journal => ({owner:null,base:{},pending:[]});
@@ -132,11 +132,23 @@ export class VaultSyncService {
     const vault=snapshotSchema.parse(next),old=this.snapshot(),changed=!same(old,vault);if(!changed&&!this.unsaved&&this.state().backend!=='memory')return success(undefined);
     if(this.journal.owner===vault.vaultId){
       const dirty=new Set(this.journal.pending);
-      for(const path of new Set([...old.notes,...vault.notes].map(item=>item.path)))if(!same(old.notes.find(item=>item.path===path),vault.notes.find(item=>item.path===path)))dirty.add(path);
+      const previousPaths=new Map(old.notes.map(note=>[note.id,note.path])), nextPaths=new Map(vault.notes.map(note=>[note.id,note.path]));
+      const before=new Map(old.notes.map(note=>[note.path,note])),after=new Map(vault.notes.map(note=>[note.path,note]));
+      const movedFrom={...this.journal.movedFrom};
+      for(const note of vault.notes){const previous=previousPaths.get(note.id);if(previous&&previous!==note.path&&Object.hasOwn(this.journal.base,previous))movedFrom[previous]=note.id;}
+      for(const path of new Set([...before.keys(),...after.keys()])){
+        if(same(before.get(path),after.get(path)))continue;
+        if(!after.has(path)&&!Object.hasOwn(this.journal.base,path)){
+          dirty.delete(path);if(this.journal.github)this.journal.github.blocked=this.journal.github.blocked.filter(blocked=>blocked!==path);
+        }else dirty.add(path);
+      }
+      for(const [path,id]of Object.entries(movedFrom)){const destination=nextPaths.get(id as Id<'note'>);if(!destination||destination===path)delete movedFrom[path];}
+      if(Object.keys(movedFrom).length)this.journal.movedFrom=movedFrom;else delete this.journal.movedFrom;
       if(!same(diskOf(old),diskOf(vault)))dirty.add(catalogPath);this.journal={...this.journal,pending:[...dirty]};
     }
     this.unsaved=true;this.data.set(vault);this.patch({revision:revision+Number(changed),phase:'saving',issue:null});
     let local=true;try{this.persist();}catch(error){local=false;this.problem(error);}
+    if(!local&&this.journal.movedFrom){this.patch({phase:'error'});return fail(this.state().issue?.code??'io');}
     if(this.folder){const issue=this.state().issue;const disk=await this.reconcile().catch(error=>this.problem(error));if(!local&&disk.ok&&issue)this.patch({issue});if(!local&&!disk.ok&&this.unsaved)this.patch({phase:'error',issue:disk.error});return local||!this.unsaved?success(undefined):disk;}
     if(!local){this.patch({backend:'memory',phase:'error'});return fail(this.state().issue?.code??'io');}
     this.patch({backend:'local',phase:this.journal.pending.length?'pending':'ready'});return success(undefined);
@@ -238,6 +250,7 @@ export class VaultSyncService {
     await this.assertCloudTarget();const scan=this.cloud?await this.cloud.scan():undefined;
     const remote=scan?scan.files.get(conflict.path)??null:await this.folder.read(conflict.path);const version=scan?.versions?.get(conflict.path)??null;
     if(remote!==this.seen.get(conflict.path)||(scan&&version!==this.seenVersions.get(conflict.path)))return this.reconcile();
+    if(choice==='use-folder'&&this.moveRequiresReview(conflict.path))return fail('conflict',conflict.path);
     if(this.cloud && conflict.path===catalogPath && choice==='use-folder' && remote===null)return this.detachGitHub();
     if(this.journal.github){const cloud=this.journal.github;if(version)cloud.shas[conflict.path]=version;else delete cloud.shas[conflict.path];cloud.blocked=cloud.blocked.filter(path=>path!==conflict.path);}
     const hash=await digest(remote);if(hash)this.journal.base[conflict.path]=hash;else delete this.journal.base[conflict.path];
@@ -245,10 +258,23 @@ export class VaultSyncService {
     this.persist();return this.reconcile();
   });}
   conflictContents(path:string){const safe=(text:string|null)=>text&&this.cloud?.containsCredential(text)?'Contenido oculto: incluye la credencial activa.':text;return {local:safe(fileValue(this.snapshot(),path)),remote:safe(this.seen.get(path)??null)};}
+  private scanForWrite(folder:VaultFolder):Promise<FolderScan>{
+    if(!(folder instanceof GitHubVaultProvider)||!this.journal.github)return folder.scan();
+    const receipts=new Map<string,string>();
+    for(const path of this.journal.pending){const sha=this.journal.github.shas[path];if(sha&&/^readme\.md$/i.test(path))receipts.set(path,sha);}
+    return folder.scan(receipts);
+  }
+  moveRequiresReview(path:string):boolean {
+    if(!this.journal.movedFrom)return false;
+    return Object.entries(this.journal.movedFrom).some(([source,id])=>source===path||this.snapshot().notes.some(note=>note.id===id&&note.path===path));
+  }
   private async reconcile():Promise<SyncResult>{
     const folder=this.folder;if(!folder)return fail('unavailable');this.assertCurrent();await this.assertCloudTarget();
     const cloud=this.cloud,cloudJournal=this.journal.github;if(cloud)this.patch({phase:'saving',issue:null});
-    const {files,versions}=await folder.scan(),nextVersions=new Map(versions),current=this.snapshot(),pending=new Set(this.journal.pending),merged=new Map(files),conflicts:SyncConflict[]=[];
+    const {files,versions}=await this.scanForWrite(folder),nextVersions=new Map(versions),current=this.snapshot(),pending=new Set(this.journal.pending),merged=new Map(files),conflicts:SyncConflict[]=[];
+    const movingIds=new Set(Object.values(this.journal.movedFrom??{}));
+    const destinations=new Set<string>(current.notes.filter(note=>movingIds.has(note.id)).map(note=>note.path));
+    for(const path of destinations)pending.add(path);
     const diskCatalog=files.get(catalogPath);if(diskCatalog && JSON.parse(diskCatalog).vaultId!==current.vaultId)throw new IdentityConflict(catalogPath);
     this.seen.clear();this.seenVersions.clear();
     for(const path of pending){const remote=files.get(path)??null,local=fileValue(current,path);
@@ -269,11 +295,16 @@ export class VaultSyncService {
     if(!catalog || !same(JSON.parse(catalog).noteIndex,indexed.noteIndex)){pending.add(catalogPath);merged.set(catalogPath,JSON.stringify(indexed,null,2)+'\n');}
     const rev=this.state().revision+(same(current,next)?0:1);this.assertCurrent();this.data.set(next);this.journal.pending=[...pending];
     this.patch({revision:rev,phase:'saving',conflicts:[],issue:null});
-    let localIssue:SyncIssue|null=null;const checkpoint=()=>{try{this.assertCurrent();this.persist();}catch(error){if(codeOf(error)==='stale-revision')throw error;localIssue=fail(codeOf(error)).error;}};
+    let localIssue:SyncIssue|null=null;const checkpoint=()=>{try{this.assertCurrent();this.persist();}catch(error){if(this.journal.movedFrom||codeOf(error)==='stale-revision')throw error;localIssue=fail(codeOf(error)).error;}};
     checkpoint();
-    for(const path of [...pending].sort((left,right)=>Number(left===catalogPath)-Number(right===catalogPath))){
+    const priority=(path:string)=>path===catalogPath?3:!merged.has(path)?2:destinations.has(path)?0:1;
+    for(const path of [...pending].sort((left,right)=>priority(left)-priority(right))){
       const desired=merged.get(path)??null,seen=files.get(path)??null;this.assertCurrent();
       await this.assertCloudTarget();if(!cloud && await folder.read(path)!==seen){return this.reconcile();}
+      const movedId=this.journal.movedFrom?.[path];
+      if(desired===null&&seen!==null&&movedId){const destination=current.notes.find(note=>note.id===movedId)?.path;
+        if(destination){const copy=cloud?(await this.scanForWrite(cloud)).files.get(destination)??null:await folder.read(destination);
+          if(copy!==merged.get(destination))return this.reconcile();}}
       if(desired!==seen)try{
         const sha=await folder.write(path,desired,versions?.get(path)??null);
         if(cloudJournal){if(desired===null){delete cloudJournal.shas[path];nextVersions.delete(path);}else if(typeof sha==='string'){cloudJournal.shas[path]=sha;nextVersions.set(path,sha);}else throw new GitHubFault('github-data');}
@@ -289,9 +320,10 @@ export class VaultSyncService {
         }return this.problem(error,path);
       }
       if(desired===null)delete this.journal.base[path];else this.journal.base[path]=(await digest(desired))!;
-      this.journal.pending=this.journal.pending.filter(item=>item!==path);checkpoint();
+      if(!destinations.has(path))this.journal.pending=this.journal.pending.filter(item=>item!==path);checkpoint();
     }
-    const base:Record<string,string>={};for(const [path,value]of merged)base[path]=(await digest(value))!;this.journal.base=base;if(cloudJournal)cloudJournal.shas=Object.fromEntries(nextVersions);checkpoint();
+    const base:Record<string,string>={};for(const [path,value]of merged)base[path]=(await digest(value))!;this.journal.base=base;if(cloudJournal)cloudJournal.shas=Object.fromEntries(nextVersions);
+    this.journal.pending=this.journal.pending.filter(path=>!destinations.has(path));delete this.journal.movedFrom;checkpoint();
     this.unsaved=false;this.patch({backend:this.backend,phase:'ready',...(cloud?{lastGitHubSyncAt:now()}:{permission:'granted',lastFolderWriteAt:pending.size?now():this.state().lastFolderWriteAt}),issue:localIssue});return success(undefined);
   }
 }

@@ -1,0 +1,254 @@
+.vault-explorer {
+  width: min(1440px, 100%);
+}
+.explorer-mast,
+.pinned summary,
+.pin-strip,
+.pin-strip a,
+.pin-strip button,
+.side-head,
+.tree-search,
+.location,
+.location nav,
+.scope-title,
+.child-folders,
+.child-folders button,
+.content-tools,
+.templates summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.explorer-mast,
+.side-head,
+.location {
+  justify-content: space-between;
+}
+.explorer-mast {
+  padding: 30px 0 22px;
+}
+.explorer-mast h1 {
+  margin: 8px 0;
+}
+.explorer-mast p,
+.scope-title small,
+.pinned small,
+.child-folders small,
+.operation-state {
+  font: 12px var(--font-mono);
+  color: var(--text-secondary);
+}
+.explorer-mast p span {
+  color: var(--accent-secondary);
+}
+.pinned {
+  border-block: 1px solid var(--line);
+}
+.pinned summary,
+.templates summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 44px;
+}
+.pinned summary > cv-icon:first-child {
+  color: var(--accent-secondary);
+}
+.pinned summary > cv-icon:last-child {
+  margin-left: auto;
+}
+.pinned:not([open]) summary > cv-icon:last-child {
+  transform: rotate(-90deg);
+}
+.pin-strip,
+.child-folders,
+.content-tools,
+.location,
+.location nav {
+  flex-wrap: wrap;
+}
+.pin-strip {
+  padding: 0 0 10px;
+}
+.pin-strip a,
+.pin-strip button,
+.child-folders button {
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 4px 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.explorer-layout {
+  display: grid;
+  grid-template-columns: minmax(210px, 270px) minmax(0, 1fr);
+  gap: 24px;
+  padding-top: 20px;
+}
+.explorer-layout aside {
+  border-right: 1px solid var(--line);
+  padding-right: 14px;
+  min-width: 0;
+}
+.vault-content {
+  min-width: 0;
+}
+.side-head h2,
+.scope-title h2 {
+  margin: 0;
+  font: 550 20px var(--font-display);
+}
+.tree-search {
+  margin: 7px 0 12px;
+  border: 1px solid var(--line);
+  background: var(--bg-surface);
+  border-radius: 5px;
+  padding: 0 8px;
+  color: var(--text-secondary);
+}
+.tree-search:focus-within {
+  outline: 2px solid var(--accent-secondary);
+}
+.tree-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--text-primary);
+  outline: 0;
+}
+.location nav {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.location nav button {
+  min-height: 38px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.location nav [aria-current='location'] {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.scope-title {
+  margin: 16px 0 10px;
+}
+.scope-title h2 {
+  overflow-wrap: anywhere;
+}
+.child-folders {
+  margin: 12px 0;
+}
+.child-folders button:hover,
+.pin-strip :is(a, button):hover {
+  border-color: var(--accent-secondary);
+}
+.content-tools {
+  border-block: 1px solid var(--line);
+  padding: 10px 0;
+  margin: 15px 0;
+  align-items: end;
+}
+.content-tools label {
+  display: grid;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.content-tools select {
+  background: var(--bg-surface);
+  min-height: 32px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  color: var(--text-primary);
+  max-width: 100%;
+  font-size: 13px;
+}
+.segmented button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.templates {
+  position: relative;
+  margin-left: auto;
+}
+.templates summary {
+  font-size: 13px;
+}
+.templates > div {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: 100%;
+  display: grid;
+  width: 160px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 4px;
+  box-shadow: var(--shadow-nav);
+}
+.templates button {
+  text-align: left;
+  min-height: 40px;
+  padding: 4px;
+  font-size: 13px;
+}
+.templates button:hover {
+  background: var(--accent-wash);
+}
+.vault-empty {
+  position: relative;
+  min-height: 140px;
+  overflow: hidden;
+  border-block: 1px solid var(--line);
+  display: grid;
+  align-items: center;
+}
+.vault-empty img {
+  position: absolute;
+  inset: 0 0 0 auto;
+  height: 100%;
+  width: min(50%, 320px);
+  object-fit: cover;
+  opacity: 0.5;
+  mask-image: linear-gradient(to right, transparent, #000);
+}
+.vault-empty > div {
+  position: relative;
+}
+.vault-empty h3 {
+  margin: 6px 0;
+  font: 550 18px var(--font-display);
+}
+.operation-state {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 850px) {
+  .explorer-layout {
+    gap: 16px;
+    grid-template-columns: 215px minmax(0, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .explorer-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .explorer-layout aside {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 0 0 12px;
+  }
+  .explorer-mast {
+    flex-wrap: wrap;
+  }
+  .templates {
+    margin-left: 0;
+  }
+  .templates > div {
+    right: auto;
+    left: 0;
+  }
+}

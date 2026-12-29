@@ -1,0 +1,112 @@
+<dialog #modal aria-labelledby="organize-title" (cancel)="close($event)" data-native-scroll>
+  @if(request();as req){
+  <header>
+    <div>
+      <small>{{path()||'Bóveda'}}</small>
+      <h2 id="organize-title">{{heading()}}</h2>
+    </div>
+    <button type="button" class="icon-btn" title="Cerrar" aria-label="Cerrar organización" (click)="close()">
+      <cv-icon name="close" />
+    </button>
+  </header>
+  @if(mode()==='menu'){
+  <div class="commands">
+    @if(req.item.kind==='folder'){@if(path()){<button type="button" data-initial (click)="choose('style')">
+      <cv-icon name="theme" />Personalizar carpeta</button
+    >}<button type="button" (click)="createNote()"><cv-icon name="file" />Nueva nota aquí</button
+    ><button type="button" (click)="choose('newFolder')">
+      <cv-icon name="folder-plus" />Crear subcarpeta</button
+    >} @if(path()){<button type="button" (click)="pin()">
+      <cv-icon
+        [name]="store.isPinned(req.item)?'unpin':'pin'"
+      />{{store.isPinned(req.item)?'Desfijar':'Fijar'}} {{req.item.kind==='folder'?'carpeta':'nota'}}
+    </button>
+    <button type="button" (click)="choose('rename')"><cv-icon name="rename" />Cambiar nombre</button
+    ><button type="button" (click)="choose('move')"><cv-icon name="move" />Mover a carpeta</button>
+    @if(req.item.kind==='folder'){<button type="button" class="danger" (click)="choose('delete')">
+      <cv-icon name="remove" />Eliminar carpeta</button
+    >}}
+  </div>
+  }@else{
+  <form (submit)="$event.preventDefault();confirm()">
+    @switch(mode()){ @case('newFolder'){<label class="field"
+      >Nombre de la subcarpeta<input
+        #input
+        data-initial
+        required
+        maxlength="255"
+        [value]="name()"
+        (input)="name.set(input.value)" /></label
+    >} @case('rename'){<label class="field"
+      >Nuevo nombre<input
+        #input
+        data-initial
+        required
+        maxlength="255"
+        [value]="name()"
+        (input)="name.set(input.value)" /></label
+    >} @case('move'){<label class="field"
+      >Carpeta de destino<select #dir data-initial (change)="destination.set(dir.value)">
+        @for(path of destinations();track path){
+        <option [value]="path" [selected]="path===destination()">{{path||'Bóveda (raíz)'}}</option>
+        }
+      </select></label
+    >} @case('style'){
+    <fieldset>
+      <legend>Icono</legend>
+      <div class="options">
+        @for(option of icons;track option[0]){<button
+          type="button"
+          class="icon-btn"
+          [attr.aria-label]="'Icono '+option[1]"
+          [title]="option[1]"
+          [attr.aria-pressed]="icon()===option[0]"
+          (click)="icon.set(option[0])"
+        >
+          <cv-icon [name]="option[0]" /></button
+        >}
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Color de acento</legend>
+      <div class="options">
+        @for(option of colors;track option[0]){<button
+          type="button"
+          class="pick"
+          [attr.aria-label]="'Color '+option[1]"
+          [title]="option[1]"
+          [attr.aria-pressed]="color().toLowerCase()===option[0].toLowerCase()"
+          (click)="color.set(option[0])"
+        >
+          <i [style.background-color]="option[0]"></i></button
+        >}<input
+          type="color"
+          aria-label="Color personalizado"
+          #custom
+          [value]="color()"
+          (input)="color.set(custom.value)"
+        />
+      </div>
+    </fieldset>
+    } @case('delete'){
+    <p>
+      Se eliminarán esta rama y sus {{store.tree().folders.get(path())?.total??0}} notas. Las piezas
+      vinculadas se conservarán sin la referencia a las notas eliminadas. No se borrarán adjuntos.
+    </p>
+    } }
+    <div class="actions">
+      <button type="button" class="secondary" (click)="close()">Cancelar</button
+      ><button
+        type="submit"
+        class="primary"
+        [disabled]="store.busy()||((mode()==='newFolder'||mode()==='rename')&&!name().trim())"
+      >
+        {{mode()==='delete'?'Confirmar eliminación':mode()==='move'?'Mover':mode()==='newFolder'?'Crear
+        carpeta':'Guardar cambios'}}
+      </button>
+    </div>
+  </form>
+  } @if(store.notice()){
+  <p role="status">{{store.notice()}}</p>
+  } }
+</dialog>

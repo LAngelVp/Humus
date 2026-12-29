@@ -1,0 +1,106 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.tree-scroll {
+  max-height: min(65dvh, 680px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.drop-row {
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+.node,
+.node-name,
+.node-menu,
+.grip,
+.twist {
+  display: flex;
+  align-items: center;
+}
+.node {
+  min-height: 39px;
+  padding-left: min(calc(var(--depth) * 9px), 32px);
+  width: 100%;
+  gap: 2px;
+  color: var(--text-secondary);
+}
+.node[aria-selected='true'] {
+  background: var(--accent-wash);
+  color: var(--text-primary);
+  box-shadow: inset 2px 0 var(--accent-secondary);
+}
+.node:hover {
+  background: rgba(255, 255, 255, 0.045);
+}
+.node-name {
+  min-width: 0;
+  flex: 1;
+  gap: 6px;
+  min-height: 36px;
+  text-align: left;
+  font-size: 13px;
+}
+.node-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.node-menu,
+.twist,
+.grip,
+.guide {
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  min-height: 35px;
+}
+.guide {
+  width: 15px;
+}
+.grip {
+  cursor: grab;
+  touch-action: none;
+  width: 18px;
+}
+.node small {
+  font: 11px var(--font-mono);
+}
+.cdk-drop-list-dragging,
+.cdk-drop-list-receiving:hover {
+  border-color: var(--accent-secondary);
+  background: var(--accent-wash);
+}
+.cdk-drag-preview {
+  background: var(--bg-surface);
+  border: 1px solid var(--accent-secondary);
+  box-shadow: var(--shadow-glass);
+}
+.cdk-drag-placeholder {
+  opacity: 0.3;
+}
+.node:focus-visible {
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .node,
+  .node-name,
+  .node-menu,
+  .twist,
+  .grip {
+    min-height: 44px;
+  }
+  .node-menu,
+  .twist {
+    width: 32px;
+  }
+  .grip {
+    width: 24px;
+  }
+}
+@media (max-width: 720px) {
+  .tree-scroll {
+    max-height: 42dvh;
+  }
+}

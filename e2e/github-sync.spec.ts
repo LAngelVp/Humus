@@ -45,12 +45,12 @@ async function intercept(page: Page, repo: GitHubRepository) {
 }
 const card = (page: Page) =>
   page.getByRole('region', { name: 'Sincronización en la nube (GitHub)', exact: true });
-async function form(page: Page, basePath = '', remember = true) {
+async function form(page: Page, basePath = '', remember = true, repository = sandboxConfig.repo) {
   await page.getByRole('button', { name: 'Configuración', exact: true }).click();
   const cloud = card(page);
   await expect(cloud.getByRole('textbox', { name: 'Rama', exact: true })).toHaveValue('main');
   await cloud.getByRole('textbox', { name: 'Usuario / Organización' }).fill(sandboxConfig.owner);
-  await cloud.getByRole('textbox', { name: 'Repositorio', exact: true }).fill(sandboxConfig.repo);
+  await cloud.getByRole('textbox', { name: 'Repositorio', exact: true }).fill(repository);
   await cloud.getByRole('textbox', { name: 'Rama', exact: true }).fill('');
   await cloud.getByRole('textbox', { name: 'Carpeta base (opcional)' }).fill(basePath);
   const token = cloud.getByLabel('Fine-grained Personal Access Token');
@@ -60,6 +60,31 @@ async function form(page: Page, basePath = '', remember = true) {
   if (!remember) await cloud.getByRole('checkbox', { name: 'Recordar en este navegador' }).uncheck();
   return cloud;
 }
+
+test('explorador avanzado mueve una nota por CDK, renombra la rama y conserva el wikilink en GitHub',async({page},info)=>{
+  const repo=new GitHubRepository(true,'HumusData'),prefix='vault/',source='Inbox/Plano.md',reference='Ideas/Referencia.md';
+  repo.put(prefix+source,'---\ntitle: Plan de rodaje\netiqueta-externa: conservar\n---\nSecuencia de apertura. #serie');
+  repo.put(prefix+reference,'---\ntitle: Referencia principal\n---\nVéase [[Inbox/Plano|Abrir plano]]. Ejemplo: `[[Inbox/Plano]]`.');repo.put(prefix+'Ideas/adjunto.txt','intacto');
+  await intercept(page,repo);await page.goto('/');const cloud=await form(page,'vault',false,repo.repository);await cloud.getByRole('button',{name:'Conectar y sincronizar'}).click();await cloud.getByRole('button',{name:'Confirmar sincronización'}).click();await expect(cloud.getByRole('status')).toHaveText('GitHub Cloud · conectado');await page.keyboard.press('Escape');
+  await page.getByRole('link',{name:/Abrir bóveda/}).click();const tree=page.getByRole('tree'),dialog=page.getByRole('dialog'),crumbs=page.getByRole('navigation',{name:'Ruta de la bóveda'}),cards=page.getByRole('list',{name:'Notas de la carpeta'});
+  if(info.project.name==='movil')await page.getByRole('button',{name:'Mostrar árbol',exact:true}).click();
+  const menu=async(path:string)=>{await tree.getByRole('button',{name:'Opciones de '+path,exact:true}).click();await expect(dialog.getByRole('heading',{name:'Organizar',exact:true})).toBeVisible();};
+  const child=async(parent:string,name:string)=>{await menu(parent);await dialog.getByRole('button',{name:'Crear subcarpeta',exact:true}).click();await dialog.getByRole('textbox',{name:'Nombre de la subcarpeta'}).fill(name);await dialog.getByRole('button',{name:'Crear carpeta',exact:true}).click();await expect(dialog).toBeHidden();await expect(crumbs.getByRole('button',{name,exact:true})).toHaveAttribute('aria-current','location');};
+  await child('Guiones','YouTube');await child('Guiones/YouTube','2026');const folder='Guiones/YouTube/2026',dest=folder+'/Plano.md';await menu(folder);await dialog.getByRole('button',{name:'Personalizar carpeta'}).click();await dialog.getByRole('button',{name:'Icono Vídeo',exact:true}).click();await dialog.getByRole('button',{name:'Color Cian',exact:true}).click();await dialog.getByRole('button',{name:'Guardar cambios',exact:true}).click();await expect(dialog).toBeHidden();
+  await menu(folder);await dialog.getByRole('button',{name:'Fijar carpeta',exact:true}).click();await expect(dialog).toBeHidden();await expect(page.getByRole('button',{name:'Ir a carpeta fijada: '+folder})).toBeVisible();
+  const catalog=()=>JSON.parse(repo.files.get(prefix+'hub-config.json')!.text);await expect.poll(()=>catalog().folderMeta[folder]).toMatchObject({icon:'video',color:'#79C8CE',pinned:true});const id=catalog().noteIndex.find((item:{path:string})=>item.path===source).id;
+  expect(repo.files.has(prefix+dest)).toBe(false);const mobile=info.project.name==='movil';
+  if(mobile)await tree.getByRole('button',{name:'Expandir Inbox',exact:true}).click();else await crumbs.getByRole('button',{name:'Bóveda',exact:true}).click();
+  const handle=mobile?tree.getByRole('treeitem',{name:'Plan de rodaje',exact:true}).locator('.grip'):cards.getByRole('listitem').filter({has:page.getByRole('link',{name:'Plan de rodaje',exact:true})}).locator('.grip'),target=tree.locator(`[data-folder="${folder}"]`);
+  await tree.evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));await handle.scrollIntoViewIfNeeded();await target.scrollIntoViewIfNeeded();const start=(await handle.boundingBox())!,end=(await target.boundingBox())!;
+  const from={x:start.x+start.width/2,y:start.y+start.height/2},to={x:end.x+end.width/2,y:end.y+end.height/2};const sha=repo.files.get(prefix+source)!.sha;repo.writes.length=0;
+  if(info.project.name==='movil'){const touch=await page.context().newCDPSession(page);try{await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[from]});for(let step=1;step<=20;step++)await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:from.x+(to.x-from.x)*step/20,y:from.y+(to.y-from.y)*step/20}]});await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}finally{await touch.detach();}}
+  else{await page.mouse.move(from.x,from.y);await page.mouse.down();await page.mouse.move(from.x+9,from.y,{steps:4});await page.mouse.move(to.x,to.y,{steps:18});await page.mouse.up();}
+  await expect.poll(()=>catalog().noteIndex.find((item:{id:string})=>item.id===id)?.path).toBe(dest);expect(repo.writes.map(write=>[write.method,write.path])).toEqual([['PUT',prefix+dest],['PUT',prefix+reference],['DELETE',prefix+source],['PUT',prefix+'hub-config.json']]);expect(repo.writes[0].sha).toBeUndefined();expect(repo.writes[2].sha).toBe(sha);
+  await cards.getByRole('button',{name:'Fijar Plan de rodaje',exact:true}).click();await expect.poll(()=>catalog().pinnedNoteIds).toContain(id);await menu('Guiones/YouTube');await dialog.getByRole('button',{name:'Cambiar nombre',exact:true}).click();await dialog.getByRole('textbox',{name:'Nuevo nombre'}).fill('Canal');await dialog.getByRole('button',{name:'Guardar cambios',exact:true}).click();await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button',{name:'Ir a carpeta fijada: Guiones/Canal/2026'})).toBeVisible();expect(repo.files.get(prefix+reference)?.text).toContain('[[Guiones/Canal/2026/Plano|Abrir plano]]');expect(repo.files.get(prefix+reference)?.text).toContain('`[[Inbox/Plano]]`');expect(repo.files.get(prefix+'Guiones/Canal/2026/Plano.md')?.text).toContain('etiqueta-externa: conservar');expect(repo.files.get(prefix+'Ideas/adjunto.txt')?.text).toBe('intacto');
+  await page.getByRole('button',{name:'Lista compacta'}).click();await page.reload();await expect(page.getByRole('button',{name:'Lista compacta'})).toHaveAttribute('aria-pressed','true');await cards.getByRole('link',{name:'Referencia principal'}).click();await page.getByRole('link',{name:'Abrir plano',exact:true}).click();await expect(page).toHaveURL(new RegExp('/notas/'+id+'$'));await expect(page.getByRole('textbox',{name:'Título',exact:true})).toHaveValue('Plan de rodaje');
+});
 
 test('prueba y confirma GitHub, guarda Markdown, reanuda y resuelve un 409 con el SHA revisado', async ({
   page,

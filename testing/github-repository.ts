@@ -42,7 +42,7 @@ export class GitHubRepository {
   private counter = 0;
   private blobs = new Map<string, string>();
   private trees = new Map<string, NodeEntry[]>();
-  constructor(welcome = true) {
+  constructor(welcome = true, readonly repository = sandboxConfig.repo) {
     if (welcome) this.put('README.md', '# Repo de pruebas\n');
   }
   private id() {
@@ -76,7 +76,7 @@ export class GitHubRepository {
   }
   respond(urlString: string, method: string, headers: Headers, data?: string): Reply {
     const url = new URL(urlString),
-      prefix = `/repos/${sandboxConfig.owner}/${sandboxConfig.repo}`;
+      prefix = `/repos/${sandboxConfig.owner}/${this.repository}`;
     const bad = (status: number): Reply => ({ status, body: { message: 'simulated GitHub response' } });
     if (
       url.origin !== 'https://api.github.com' ||

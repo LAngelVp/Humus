@@ -77,6 +77,28 @@ describe('conciliación de GitHub Cloud', () => {
     expect(repo.writes.slice(-2)[0]).toMatchObject({ method: 'DELETE', path: note.path, sha: latest.sha });
     expect(repo.files.get('README.md')).toEqual(welcome);
   });
+  it('traslada una nota con PUT nuevo antes de DELETE versionado, recupera el lote y conserva la referencia',async()=>{
+    await connect();const note=newNote('Ideas/Luz.md','Luz','Toma 🎬'),ref=newNote('Inbox/Guía.md','Guía','[[Ideas/Luz|Abrir]]');
+    unwrap(await sync.edit(v=>({...v,notes:[note,ref]})));const sha=repo.files.get(note.path)!.sha;
+    const dest='Guiones/YouTube/2026/Luz.md' as const;repo.writes.length=0;repo.race={path:ref.path,status:403};
+    unwrap(await sync.edit(v=>({...v,folderMeta:{'Guiones/YouTube/2026':{icon:'video',pinned:true}},notes:v.notes.map(item=>item.id===note.id?{...item,path:dest}:{...item,markdown:'[[Guiones/YouTube/2026/Luz|Abrir]]'})})));
+    expect(repo.files.has(note.path)).toBe(true);expect(repo.writes.map(write=>write.path)).toEqual([dest]);boot();unwrap(await sync.flush());
+    expect(repo.writes.map(write=>[write.method,write.path])).toEqual([['PUT',dest],['PUT',ref.path],['DELETE',note.path],['PUT',catalogPath]]);expect(repo.writes[0].sha).toBeUndefined();expect(repo.writes[2].sha).toBe(sha);
+    expect(sync.snapshot().notes.find(item=>item.id===note.id)?.path).toBe(dest);expect(JSON.parse(repo.files.get(catalogPath)!.text).noteIndex).toContainEqual({id:note.id,path:dest});
+  });
+  it('elegir otro destino tras una colisión nunca envía DELETE al archivo que no llegó a crearse',async()=>{
+    await connect();const note=newNote('Ideas/Luz.md','Luz','Original');unwrap(await sync.edit(v=>({...v,notes:[note]})));
+    const occupied='Guiones/Luz.md',alternate='Inbox/Luz.md',foreign=repo.put(occupied,'Archivo ajeno');repo.writes.length=0;
+    unwrap(await sync.edit(v=>({...v,notes:v.notes.map(item=>({...item,path:occupied}))})));expect(sync.state().conflicts[0].path).toBe(occupied);expect(repo.writes).toEqual([]);
+    unwrap(await sync.edit(v=>({...v,notes:v.notes.map(item=>({...item,path:alternate}))})));expect(sync.state().phase).toBe('ready');
+    expect(repo.files.get(occupied)).toMatchObject({sha:foreign,text:'Archivo ajeno'});expect(repo.writes.some(write=>write.path===occupied)).toBe(false);expect(repo.files.has(note.path)).toBe(false);expect(repo.files.get(alternate)?.text).toContain('Original');
+  });
+  it('distingue un README creado por el traslado del README ajeno al reanudar antes del catálogo',async()=>{
+    repo=new GitHubRepository(false);boot();await connect();const note=newNote('Inbox/README.md','Lectura','Texto de la nota');unwrap(await sync.edit(v=>({...v,notes:[note]})));
+    repo.writes.length=0;repo.race={path:note.path,status:403};unwrap(await sync.edit(v=>({...v,notes:[{...v.notes[0],path:'README.md'}]})));
+    expect(repo.files.has(note.path)).toBe(true);expect(repo.files.get('README.md')?.text).toContain('Texto de la nota');boot();unwrap(await sync.flush());
+    expect(repo.writes.map(write=>[write.method,write.path])).toEqual([['PUT','README.md'],['DELETE',note.path],['PUT',catalogPath]]);expect(sync.snapshot().notes[0]).toMatchObject({id:note.id,path:'README.md'});
+  });
   it('convierte un 409 durante PUT en un conflicto durable, no reintenta a ciegas y revalida la elección', async () => {
     await connect();
     const note = newNote('Inbox/Idea.md', 'Idea', 'base');

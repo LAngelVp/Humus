@@ -16,8 +16,10 @@ export class NotesService {
     await this.sync.edit(vault=>{
       if(exactPath){const existing=vault.notes.find(note=>pathKey(note.path)===pathKey(exactPath));if(existing){result=existing;return vault;}}
       let stem=title.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g,'-').replace(/^[.]+|[. ]+$/g,'')||'Nota';
-      if(!validPath(`${folder}/${stem}.md`))stem='Nota';let path=exactPath??`${folder}/${stem}.md`;let suffix=1;
-      while(!exactPath&&vault.notes.some(note=>pathKey(note.path)===pathKey(path)))path=`${folder}/${stem} ${++suffix}.md`;
+      const file=(name:string)=>`${folder?folder+'/':''}${name}.md`;
+      if(!validPath(file(stem)))stem='Nota';let path=exactPath??file(stem);let suffix=1;
+      const occupied=(candidate:string)=>vault.notes.some(note=>pathKey(note.path)===pathKey(candidate)||pathKey(note.path).startsWith(pathKey(candidate)+'/'))||Object.keys(vault.folderMeta??{}).some(dir=>pathKey(dir)===pathKey(candidate)||pathKey(dir).startsWith(pathKey(candidate)+'/'));
+      while(!exactPath&&occupied(path))path=file(`${stem} ${++suffix}`);
       if(!validPath(path))return vault;result=newNote(path,title.trim()||'Sin título',body);return {...vault,notes:[...vault.notes,result]};
     });return result&&this.sync.snapshot().notes.some(note=>note.id===result!.id)?result.id:null;
   }

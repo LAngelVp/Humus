@@ -20,8 +20,9 @@
       <b>GitHub</b>
       <pre>{{sync.conflictContents(conflict.path).remote??'(eliminado)'}}</pre>
     </details>
+    @if(sync.moveRequiresReview(conflict.path)){<p>Movimiento pendiente. Conserva la versión local o revisa ambas rutas en GitHub antes de sincronizar.</p>}
     <div class="actions">
-      <button type="button" class="secondary" (click)="resolve(conflict.id,'use-folder')">
+      <button type="button" class="secondary" [disabled]="sync.moveRequiresReview(conflict.path)" (click)="resolve(conflict.id,'use-folder')">
         {{conflict.path==='hub-config.json'&&conflict.kind==='removed'?'Aceptar eliminación y
         desconectar':'Usar GitHub'}}</button
       ><button type="button" class="secondary" (click)="resolve(conflict.id,'keep-local')">

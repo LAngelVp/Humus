@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { LucideArchive, LucideCamera, LucideChevronRight, LucideClapperboard, LucideEllipsis, LucideFileText, LucideFolder, LucideFolderInput, LucideFolderPlus, LucideLightbulb, LucideList, LucidePencil, LucidePin, LucidePinOff, LucideTrash, LucideVideo } from '@lucide/angular';
 import { LucideCloud, LucideCloudOff, LucideEye, LucideEyeOff, LucideRefreshCw, LucideTriangleAlert } from '@lucide/angular';
 import { LucideDynamicIcon, LucideActivity, LucideArrowDown, LucideArrowUp, LucideArrowUpRight, LucideBookOpen, LucideCheck, LucideChevronDown, LucideColumns3, LucideGem, LucideGripVertical, LucideImages, LucideLayoutDashboard, LucideLayoutGrid, LucideMenu, LucideMonitor, LucidePalette, LucidePlus, LucideSearch, LucideSettings2, LucideSlidersHorizontal, LucideTimer, LucideX, LucideZap } from '@lucide/angular';
 
@@ -7,7 +8,10 @@ const icons = { hero: LucideLayoutDashboard, vault: LucideBookOpen, inspiration:
   down: LucideArrowDown, up: LucideArrowUp, external: LucideArrowUpRight, close: LucideX, drag: LucideGripVertical,
   menu: LucideMenu, chevron: LucideChevronDown, search: LucideSearch, timer: LucideTimer, plus: LucidePlus,
   grid: LucideLayoutGrid, theme: LucidePalette, motion: LucideActivity, session: LucideMonitor, check: LucideCheck,
-  cloud: LucideCloud, offline: LucideCloudOff, warning: LucideTriangleAlert, refresh: LucideRefreshCw, reveal: LucideEye, mask: LucideEyeOff };
+  cloud: LucideCloud, offline: LucideCloudOff, warning: LucideTriangleAlert, refresh: LucideRefreshCw, reveal: LucideEye, mask: LucideEyeOff,
+  folder:LucideFolder, 'folder-plus':LucideFolderPlus, move:LucideFolderInput, file:LucideFileText, next:LucideChevronRight,
+  more:LucideEllipsis, pin:LucidePin, unpin:LucidePinOff, rename:LucidePencil, remove:LucideTrash, list:LucideList,
+  video:LucideVideo, camera:LucideCamera, lightbulb:LucideLightbulb, clapperboard:LucideClapperboard, archive:LucideArchive, 'book-open':LucideBookOpen };
 
 @Component({ selector: 'cv-icon', imports: [LucideDynamicIcon], changeDetection: ChangeDetectionStrategy.OnPush,
   host: { 'aria-hidden': 'true', 'class': 'inline-flex shrink-0 items-center justify-center' },

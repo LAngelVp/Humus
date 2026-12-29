@@ -64,4 +64,15 @@ describe('VaultSyncService',()=>{
     await connect();quota=true;deny=note.path;expect((await service.edit(v=>({...v,notes:[{...v.notes[0],markdown:'No perder'}]}))).ok).toBe(false);expect(service.label()).toBe('No guardado');expect(JSON.parse(await unwrap(service.exportBackup()).text()).snapshot.notes[0].markdown).toBe('No perder');
     deny=null;unwrap(await service.save(service.snapshot(),service.state().revision));expect(files.get(note.path)).toContain('No perder');
   });
+  it('un traslado interrumpido conserva el origen, comprueba el destino al reabrir y publica el índice al final',async()=>{
+    const old='Ideas/Original.md',dest='Guiones/Serie/Original.md' as const;
+    files.set(old,'---\nextra: azul # conservar\n---\nToma');await connect();const note=service.snapshot().notes[0];writes.length=0;deny=dest;
+    unwrap(await service.edit(v=>({...v,folderMeta:{'Guiones/Serie':{pinned:true}},notes:[{...note,path:dest}]})));
+    expect(writes).toEqual([]);expect(files.has(old)).toBe(true);expect(service.state().pendingPaths).toContain(dest);
+    deny=old;expect((await service.flush()).ok).toBe(false);expect(writes).toEqual([dest]);expect(files.get(dest)).toContain('extra: azul # conservar');
+    files.delete(dest);deny=null;boot();const preview=unwrap(await service.previewFolder());expect((await service.connectFolder(preview.token,'open')).ok).toBe(false);
+    expect(service.state().conflicts[0].path).toBe(dest);expect(files.has(old)).toBe(true);expect((await service.resolveConflict(service.state().conflicts[0].id,'use-folder')).ok).toBe(false);
+    unwrap(await service.resolveConflict(service.state().conflicts[0].id,'keep-local'));expect(writes).toEqual([dest,dest,old,catalogPath]);
+    expect(files.has(old)).toBe(false);expect(service.snapshot().notes).toHaveLength(1);expect(service.snapshot().notes[0].id).toBe(note.id);expect(JSON.parse(files.get(catalogPath)!).folderMeta['Guiones/Serie'].pinned).toBe(true);
+  });
 });

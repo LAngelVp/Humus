@@ -1,0 +1,117 @@
+dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(410px, calc(100% - 24px));
+  max-height: 85dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: var(--glass-border-hover);
+  border-radius: 8px;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-glass);
+  padding: 18px;
+}
+dialog::backdrop {
+  background: #0009;
+  backdrop-filter: blur(3px);
+}
+header,
+.actions,
+.options,
+.commands button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header,
+.actions {
+  justify-content: space-between;
+}
+header > div {
+  min-width: 0;
+}
+header small {
+  color: var(--text-secondary);
+  font: 11px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+h2 {
+  font: 550 23px var(--font-display);
+  margin: 5px 0;
+}
+.commands,
+form {
+  margin-top: 14px;
+}
+.commands {
+  display: grid;
+}
+.commands button {
+  padding: 8px 10px;
+  min-height: 44px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.commands button:hover {
+  background: var(--accent-wash);
+}
+.danger {
+  color: #ff97a2;
+}
+.options {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0 0 12px;
+  padding: 0;
+}
+legend,
+.field {
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.options button {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.options [aria-pressed='true'] {
+  border-color: var(--accent-secondary);
+  background: var(--accent-wash);
+}
+.pick {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: 44px;
+}
+.pick i {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+}
+input[type='color'] {
+  height: 38px;
+  width: 40px;
+}
+.actions {
+  margin-top: 18px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+p {
+  margin-top: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.field input,
+.field select {
+  width: 100%;
+  min-width: 0;
+}

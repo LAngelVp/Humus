@@ -229,7 +229,7 @@ export class GitHubVaultProvider implements VaultFolder {
     next.set(sha, value);
     return value;
   }
-  async scan(): Promise<GitHubScan> {
+  async scan(confirmed: ReadonlyMap<string,string> = new Map()): Promise<GitHubScan> {
     const head = await this.head(),
       files = new Map<string, string>(),
       versions = new Map<string, string>();
@@ -240,7 +240,7 @@ export class GitHubVaultProvider implements VaultFolder {
       return empty;
     }
     let subtree = head.commit.commit.tree.sha;
-    const root = subtree;
+    const root = subtree + ':' + JSON.stringify([...confirmed]);
     if (this.cache?.root === root) return this.cache.scan;
     for (const part of this.settings.basePath.split('/').filter(Boolean)) {
       const entry = (await this.tree(subtree)).tree.find((item) => item.path === part);
@@ -276,7 +276,7 @@ export class GitHubVaultProvider implements VaultFolder {
         continue;
       }
       if (!/\.md$/i.test(path)) continue;
-      if (!this.settings.basePath && /^readme\.md$/i.test(path) && !indexed.includes(path)) {
+      if (!this.settings.basePath && /^readme\.md$/i.test(path) && !indexed.includes(path) && confirmed.get(path)!==entry.sha) {
         excluded.add(path);
         continue;
       }

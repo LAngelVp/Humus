@@ -1,6 +1,6 @@
 # Crimson Vault: especificación maestra
 
-**Versión:** 1.1 · **Estado:** Fases 0–5 entregadas; Fase 6 autorizada · **Formato portable:** v1 · **Idioma de la interfaz:** español.
+**Versión:** 1.2 · **Estado:** Fases 0–6 entregadas; Fase 7 autorizada · **Formato portable:** v1 · **Idioma de la interfaz:** español.
 
 Crimson Vault es un segundo cerebro local para creadores. Su recorrido principal es capturar una idea en Inbox, desarrollarla en Markdown, relacionarla con una referencia y programarla en el calendario editorial. Una nota debe seguir siendo legible y editable en Obsidian aunque Crimson Vault no esté abierto.
 
@@ -17,6 +17,7 @@ Este documento es el único entregable de la Fase 0. El árbol, los tipos y los 
 | 4 | Inspiración, recursos y flujo editorial con calendario. |
 | 5 | Comandos globales, captura con voz, Pomodoro y validación integral. |
 | 6 | GitHub Cloud Sync directo, con control de versiones por archivo y credenciales aisladas. |
+| 7 | Explorador jerárquico, organización por carpeta, refactorización de rutas y vistas Bento/Lista. |
 
 **Regla de avance:** antes de cada fase, presentar alcance, plan técnico breve, servicios afectados y pruebas. Implementar solo la fase autorizada, entregar resultados de pruebas unitarias de sus servicios críticos, evidencia de aceptación y limitaciones, y detenerse. La aprobación de una fase no autoriza las siguientes. Un cambio de contrato o de alcance se propone primero en esta especificación.
 
@@ -122,6 +123,8 @@ interface HubConfig {
     readonly weeklyFocus: string; readonly animatedBackground: boolean;
   };
   readonly editorView: 'editor' | 'split' | 'preview';
+  readonly explorerView?: 'bento' | 'list';
+  readonly explorerSort?: 'modified' | 'title' | 'spoken';
   readonly inspirationView: 'bento' | 'carousel';
   readonly calendarView: 'month' | 'week';
 }
@@ -134,7 +137,10 @@ interface PomodoroRecord {
   readonly clock: TimerClock;
   readonly completedFocusIds: readonly Id<'interval'>[];
 }
+interface FolderMeta { readonly icon?: string; readonly color?: string; readonly pinned?: boolean; }
 interface VaultCatalog {
+  readonly folderMeta?: Readonly<Record<string, FolderMeta>>;
+  readonly pinnedNoteIds?: readonly Id<'note'>[];
   readonly schemaVersion: 1;
   readonly vaultId: Id<'vault'>;
   readonly config: HubConfig;
@@ -222,6 +228,7 @@ interface ThemeService {
 }
 interface WikiRef { readonly target: string; readonly label: string | null; }
 interface ParsedMarkdown {
+  readonly plainText: string;
   readonly html: string; readonly wikilinks: readonly WikiRef[]; readonly tags: readonly string[];
   readonly wordCount: number; readonly spokenSeconds: number;
 }
@@ -500,3 +507,27 @@ La configuración confirmada usa la clave `crimson-vault:github:v1` en un único
 | F6.3 | Intercalar edición local y remota, incluido 409 durante PUT y otro cambio después de mostrar el conflicto; desconectar la red y reintentar. | No hay sobreescritura silenciosa. Se ve el conflicto en la cápsula y el panel; la elección se revalida. La copia local y los pendientes sobreviven a la recarga. |
 | F6.4 | Probar recordar/sesión, recarga, cambio de destino, desconexión e importación; inspeccionar payloads y todos los formatos portables con un centinela sintético. | Solo el storage elegido conserva la configuración; ningún contenido/backup contiene el token. Cambiar de backend o restaurar no escribe accidentalmente sobre el anterior. Siguen verdes las pruebas de carpeta/local. |
 | F6.5 | Recorrer formulario, prueba de conexión, previsualización/confirmación, guardado de nota, recarga y resolución frente a `page.route('https://api.github.com/**')`. | E2E sin credenciales ni API reales, control del estado visible y contenido remoto simulado. Build, unitarias y E2E completos en verde antes de commit/push; 4317 permanece disponible. |
+
+### Fase 7: explorador avanzado de bóveda
+
+**Contrato portable.** `folderMeta` es un mapa opcional de rutas de directorio relativas a la raíz, con separador `/`; una entrada `{}` representa una carpeta lógica aunque no tenga notas. Ejemplo: `"folderMeta":{"Guiones/YouTube/2026":{"icon":"video","color":"#79C8CE","pinned":true}}`. La raíz es virtual y no se serializa. El icono es un nombre Lucide (fallback a carpeta); el color es un RGB hexadecimal de seis dígitos, no una expresión CSS. `pinnedNoteIds` opcional conserva notas fijadas por UUID. Ambas propiedades viven en el catálogo, en la instantánea local y en el respaldo JSON, no en YAML ni en archivos auxiliares de Obsidian. Los catálogos v1 sin estos campos siguen abriéndose; se infieren los directorios de las rutas y se ofrecen las cuatro carpetas iniciales. No se fabrican notas ni ficheros `.gitkeep`. Bento y modificación reciente son los valores iniciales cuando faltan las nuevas preferencias.
+
+**Árbol y navegación.** En `/boveda`, combinar los prefijos de las rutas Markdown con los de `folderMeta`. Cada rama cuenta todas sus notas descendientes, sin duplicarlas. Expandir, plegar, buscar sin espera y navegar por migas no escriben archivos. Al buscar, conservar los antepasados de una coincidencia, expandirlos temporalmente y restaurar el plegado al limpiar el filtro. Una carpeta encontrada por nombre permite recorrer su rama. Las notas también se encuentran por título, ruta, alias, texto o etiqueta. «Fijados» es un bloque superior plegable con carpetas y notas; sus accesos apuntan a las mismas entidades, no a copias. Las migas, incluida Bóveda, cambian de ámbito; «Nueva nota aquí» y las plantillas respetan la carpeta activa, incluida la raíz.
+
+**Acciones.** El menú de carpeta reúne icono Lucide, acento, fijar/desfijar, crear nota o subcarpeta, renombrar, mover y eliminar. Se admite mover notas y ramas completas por Angular CDK o mediante un control equivalente operable con teclado. Se pueden cambiar la ruta y el nombre de archivo sin cambiar el título o UUID de la nota. Impedir escapes de raíz, segmentos ocultos, reservados o inválidos en Windows, colisiones de archivo/directorio o de nombres por mayúsculas/Unicode y mover una rama dentro de sí misma. Un cambio solo de caja que no pueda distinguirse con seguridad entre sistemas se rechaza sin escribir. Antes de eliminar una rama, confirmar el alcance; quitar solo notas y metadatos administrados y desvincular referencias por ID. No eliminar recursivamente un directorio físico con adjuntos o contenido ajeno.
+
+**Refactorización.** Calcular un único cambio de instantánea contra la revisión vigente. Mantener IDs, propiedades ajenas de YAML, vínculos editoriales y las identidades de carpetas descendientes. Para cada wikilink real, resolver en el contexto anterior y verificar que sigue resolviendo al mismo ID tras el cambio. Si deja de hacerlo, sustituir solo el destino por una ruta inequívoca; conservar alias visible, extensión explícita y texto circundante. Esto incluye referencias relativas que salen de una nota trasladada y menciones en títulos/descripciones de Pipeline. No sustituir texto por coincidencia global: respetar código, enlaces escapados, destinos no resueltos o ambiguos y menciones a homónimos. Los backlinks y el grafo se recalculan a partir de las notas, sin escrituras propias.
+
+**Persistencia y recuperación.** Reutilizar `VaultSyncService` y el transporte activo. Validar todas las colisiones antes de modificar la instantánea. Registrar los cambios de ruta y de contenido en el diario durable; escribir el nuevo `.md` y las referencias modificadas **antes** de eliminar el origen, y `hub-config.json` al final. En GitHub, PUT de creación sin SHA y DELETE con el SHA revisado. Una colisión remota o un 409 se presenta como conflicto, no autoriza sobrescribir el destino. Un fallo parcial no es una transacción de filesystem/Git: conservar el archivo de origen mientras no se haya escrito el destino, mostrar pendientes y reanudar sin duplicar la nota lógica. Los directorios físicos vacíos pueden permanecer; los metadatos gobiernan su presencia lógica.
+
+**Vistas.** Conmutar Bento/Lista conserva el ámbito, búsqueda y filtros. Cada tarjeta muestra título, extracto del texto, etiquetas, duración hablada con la misma regla del editor y etapas de las piezas vinculadas. Orden configurable por última modificación (recientes primero), título o duración hablada, con desempate determinista. Mantener foco visible, botones con nombre accesible, reflujo en móvil y alternativas al puntero para los movimientos.
+
+**Límites de seguridad.** Los wikilinks se refactorizan en la instantánea revisada, no en archivos externos que no forman parte de la bóveda. Si un homónimo impide identificar una nota en la raíz, se puede escribir `[[../Nombre|alias]]` relativo a la nota de origen; nunca se resuelve fuera de la raíz. El diario interno registra las rutas antiguas confirmadas y vuelve a comprobar el destino antes del borrado. No se aplica «Usar remoto» a una sola mitad de un traslado pendiente: revisar el conflicto, conservar explícitamente la versión local o escoger otra ruta. Abandonar un destino que nunca llegó a escribirse no autoriza borrarlo. Un README de bienvenida sigue excluido; un README nuevo en un traslado interrumpido solo se reconoce antes del catálogo si coincide con el SHA confirmado para esa ruta.
+
+| ID | Acción de prueba | Resultado exigido |
+| --- | --- | --- |
+| F7.1 | Abrir datos v1 sin metadatos, construir varios niveles con notas homónimas y una carpeta vacía, buscar y limpiar el filtro. | Rutas y conteos acumulados correctos; la coincidencia conserva sus antepasados, las ramas ajenas no aparecen y se recupera el plegado anterior. |
+| F7.2 | Crear subcarpetas, personalizar icono/color, fijar una carpeta y una nota, cambiar de ámbito por migas y reabrir el catálogo/respaldo. | La identidad, carpetas vacías y fijados sobreviven sin cambios en el formato Markdown; las plantillas y la creación usan el ámbito elegido. |
+| F7.3 | Mover/renombrar una nota y una rama con enlaces explícitos, relativos, alias, código y homónimos; intentar rutas inválidas o colisiones. | Se conservan UUID, enlaces resolubles y vínculos por ID; solo cambian destinos necesarios, sin escrituras parciales ante errores de validación. |
+| F7.4 | Ejecutar el movimiento en carpeta local y GitHub simulado, interrumpir una escritura y reintentar. | Se observa creación en la nueva ruta antes de borrar la anterior, conservación de archivos ajenos, catálogo coherente y en GitHub SHA correcto y protección frente a conflicto. |
+| F7.5 | En Playwright crear y personalizar una subcarpeta anidada, fijar, alternar vistas/orden, mover con CDK y por teclado y seguir el wikilink resultante. | Hay un único ID en destino; UI y llamadas interceptadas a `api.github.com` coinciden en escritorio/móvil. Build, todas las unitarias y todos los E2E verdes antes del commit/push; servidor 4317 activo, sin usar datos de HumusData. |

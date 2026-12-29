@@ -1,0 +1,72 @@
+<div role="tree" aria-label="Árbol de carpetas y notas" class="tree-scroll" cdkScrollable data-native-scroll>
+  @for(line of store.lines();track line.key){
+  <div
+    role="none"
+    class="drop-row"
+    cdkDropList
+    [cdkDropListData]="line"
+    cdkDropListSortingDisabled
+    [cdkDropListEnterPredicate]="allow"
+    (cdkDropListDropped)="drop($event)"
+    [attr.data-folder]="line.item.kind==='folder'?line.path:null"
+  >
+    <div
+      role="treeitem"
+      class="node"
+      cdkDrag
+      [cdkDragData]="line.item"
+      [cdkDragDisabled]="!line.path||store.busy()"
+      [attr.data-key]="line.key"
+      [style.--depth]="line.level-1"
+      [attr.aria-level]="line.level"
+      [attr.aria-label]="line.item.kind==='folder'?(line.path||'Bóveda')+' · '+noteCount(line.total):line.name"
+      [attr.aria-expanded]="line.item.kind==='folder'?line.open:null"
+      [attr.aria-selected]="line.item.kind==='folder'&&line.path===store.current().path"
+      [attr.tabindex]="line.key===focusKey()?0:-1"
+      (focus)="remember(line.key)"
+      (keydown)="key($event,line)"
+      (contextmenu)="menu($event,line)"
+    >
+      @if(line.item.kind==='folder'){<button
+        type="button"
+        class="twist"
+        [disabled]="store.filtering()"
+        [attr.aria-label]="(line.open?'Plegar ':'Expandir ')+(line.path||'Bóveda')"
+        [title]="line.open?'Plegar':'Expandir'"
+        (click)="store.toggle(line.path)"
+      >
+        <cv-icon [name]="line.open?'chevron':'next'" [size]="13" /></button
+      >}@else{<span class="guide"></span>}
+      <button
+        type="button"
+        class="node-name"
+        tabindex="-1"
+        [title]="line.path||'Bóveda'"
+        [attr.aria-label]="line.item.kind==='folder'?'Abrir carpeta '+(line.path||'Bóveda'):'Abrir nota '+line.name+' · '+line.path"
+        (click)="select(line)"
+      >
+        <cv-icon
+          [name]="line.item.kind==='folder'?icon(line.meta.icon):'file'"
+          [style.color]="store.hue(line.path)"
+          [size]="16"
+        /><span>{{line.name}}</span>
+      </button>
+      @if(line.item.kind==='folder'){<small>&nbsp;·&nbsp;{{line.total}}</small>} @if(line.path){<span
+        class="grip"
+        cdkDragHandle
+        [title]="'Arrastrar '+line.name"
+        ><cv-icon name="drag" [size]="13" /></span
+      >}<button
+        type="button"
+        class="node-menu"
+        [disabled]="store.busy()"
+        [attr.aria-label]="'Opciones de '+(line.path||'Bóveda')"
+        [title]="'Opciones de '+line.name"
+        (click)="menu($event,line)"
+      >
+        <cv-icon name="more" [size]="16" />
+      </button>
+    </div>
+  </div>
+  }
+</div>

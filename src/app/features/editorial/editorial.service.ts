@@ -3,7 +3,7 @@ import { addDays,addMonths,addWeeks,eachDayOfInterval,endOfMonth,endOfWeek,forma
 import { Id, now, PipelineItem, Stage, uid } from '../../core/models/vault';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
 
-export const stageNames:Record<Stage,string>={idea:'Idea',script:'Guion',recording:'Grabación',published:'Publicado'};
+export { stageNames } from '../../core/models/vault';
 export const civil=(date:Date)=>format(date,'yyyy-MM-dd');
 export function validDay(value:string){if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const date=parseISO(value);return isValid(date)&&civil(date)===value;}
 export function daysFor(cursor:string,view:'month'|'week'):string[]{const date=parseISO(cursor),week={weekStartsOn:1 as const};const start=startOfWeek(view==='month'?startOfMonth(date):date,week),end=view==='month'?endOfWeek(endOfMonth(date),week):addDays(start,6);return eachDayOfInterval({start,end}).map(civil);}
