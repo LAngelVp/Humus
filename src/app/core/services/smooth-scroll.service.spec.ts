@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { ShellConfigStore } from '../state/shell-config.store';
 import { CREATE_LENIS, SmoothScrollService } from './smooth-scroll.service';
+import { LOCAL_KEY } from '../adapters/vault-io';
 
 describe('SmoothScrollService', () => {
   const engine = { raf: vi.fn(), destroy: vi.fn(), scrollTo: vi.fn() };
@@ -11,6 +12,7 @@ describe('SmoothScrollService', () => {
   const create = vi.fn(() => engine);
   const disconnect = vi.fn();
   beforeEach(() => {
+    localStorage.removeItem(LOCAL_KEY);
     vi.clearAllMocks(); media = Object.assign(new EventTarget(), { matches: false });
     vi.stubGlobal('matchMedia', () => media);
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect = disconnect; });

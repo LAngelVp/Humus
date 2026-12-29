@@ -11,7 +11,7 @@
     } @empty { <span>Sin secciones visibles</span> }</nav>
   </details>
   <div class="nav-tools">
-    <span class="session-dot" role="img" title="Sesión en memoria, sin sincronización" aria-label="Sesión en memoria, sin sincronización"></span>
+    <button class="sync-indicator" (click)="settings($event)" [title]="sync.label()" [attr.aria-label]="'Sincronización: ' + sync.label()"><i class="session-dot" [class.problem]="sync.state().issue !== null"></i><span>{{sync.label()}}</span></button>
     <button class="icon-btn future" disabled aria-label="Búsqueda, disponible en fase 5" title="Búsqueda · Fase 5"><cv-icon name="search" /></button>
     <button class="icon-btn future" disabled aria-label="Pomodoro, disponible en fase 5" title="Pomodoro · Fase 5"><cv-icon name="timer" /></button>
     <button class="capture future" disabled aria-label="Capturar, disponible en fase 5" title="Capturar · Fase 5"><cv-icon name="plus" [size]="15" /><span>Capturar</span></button>

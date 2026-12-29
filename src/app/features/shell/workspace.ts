@@ -2,6 +2,7 @@ import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyR
 import { SECTION_INFO, SectionId } from '../../core/models/shell';
 import { SmoothScrollService } from '../../core/services/smooth-scroll.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { VaultSyncService } from '../../core/services/vault-sync.service';
 import { ShellConfigStore } from '../../core/state/shell-config.store';
 import { RevealDirective } from '../../shared/directives/reveal';
 import { IconComponent } from '../../shared/ui/icon';
@@ -12,6 +13,7 @@ import { SettingsPanel } from './settings-panel';
 export class Workspace {
   protected readonly store = inject(ShellConfigStore);
   protected readonly theme = inject(ThemeService);
+  protected readonly sync = inject(VaultSyncService);
   protected readonly scroll = inject(SmoothScrollService);
   private readonly doc = inject(DOCUMENT);
   private readonly panel = viewChild.required(SettingsPanel);

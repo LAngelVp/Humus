@@ -31,5 +31,6 @@
     <section><h3>Movimiento</h3><div class="motion-options">@for (level of levels; track level.value) {
       <button type="button" [attr.aria-pressed]="store.config().motion === level.value" (click)="store.setMotion(level.value)">{{level.label}}</button>
     }</div>@if (scroll.effectiveMotion() !== store.config().motion) { <small class="muted">Reducido por el sistema</small> }</section>
+    <section><cv-sync-panel /></section>
   </div>
 </dialog>

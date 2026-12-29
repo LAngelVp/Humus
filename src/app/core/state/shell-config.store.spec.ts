@@ -2,6 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { PRESETS, SECTION_ORDER } from '../models/shell';
 import { ThemeService } from '../services/theme.service';
 import { ShellConfigStore } from './shell-config.store';
+import { LOCAL_KEY } from '../adapters/vault-io';
+
+beforeEach(() => localStorage.removeItem(LOCAL_KEY));
 
 describe('ShellConfigStore', () => {
   for (const preset of PRESETS) {

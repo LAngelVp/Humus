@@ -24,10 +24,10 @@ npm run test:e2e
 
 Vitest comprueba estado, temas, ciclo de Lenis y proyección del dashboard. Playwright prueba Chromium de escritorio (1440×900) y móvil emulado (360×800): anclas, foco, opacidad, presets, espacio vacío, movimiento del sistema y arrastre con ratón o toque. El runner levanta el servidor en el puerto 4317 o reutiliza el local en desarrollo. `CV_TEST_URL` permite usar un servidor ya iniciado y `PW_CHROMIUM_EXECUTABLE` un Chromium ya provisionado. Las capturas se escriben en `test-results/`; no se versionan. El build de producción está en `dist/crimson-vault/browser/`.
 
-## Alcance de la sesión
+## Persistencia
 
-El panel modifica una sola configuración **en memoria**: se puede ocultar todo y recuperar el espacio desde Configuración. El indicador de sesión no acredita un guardado. Recargar restaura Modo Completo, tema Carmesí y nivel de movimiento limitado por la preferencia del sistema.
+Configuración → Carpeta y respaldo permite trabajar solo en el navegador, vincular una carpeta local o exportar/importar la bóveda completa. Las preferencias sobreviven a la recarga. Una carpeta de OneDrive o iCloud funciona si su cliente la expone como directorio local. «Guardado en carpeta» no confirma replicación en la nube.
 
-No hay bóveda en disco, almacenamiento local, contenido editorial ni sincronización en esta fase. Búsqueda global, captura y Pomodoro están reservados en la cápsula y deshabilitados. Las tarjetas identifican módulos futuros, no documentos o métricas ficticias. Avanzar a persistencia requiere aprobación de Fase 2.
+La previsualización no escribe. Confirma la carpeta o el respaldo tras revisar los recuentos. Al restaurar JSON se desvincula la carpeta previa sin modificarla. Tras recargar, vuelve a elegir la carpeta para conciliar archivos pendientes; el handle y el permiso no se guardan. Ante un conflicto, exporta la versión local antes de elegir. Los respaldos y los archivos Markdown son legibles en texto claro.
 
 Las láminas PNG originales se pueden regenerar con `node tools/render-prints.mjs`; no hace falta hacerlo para arrancar ni compilar.

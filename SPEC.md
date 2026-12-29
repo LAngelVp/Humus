@@ -1,6 +1,6 @@
 # Crimson Vault: especificación maestra
 
-**Versión:** 1.0 aprobada · **Estado:** Fase 0 cerrada; Fase 1 autorizada · **Idioma de la interfaz:** español.
+**Versión:** 1.0 aprobada · **Estado:** Fases 0 y 1 aprobadas; ejecución continua autorizada hasta Fase 5 · **Idioma de la interfaz:** español.
 
 Crimson Vault es un segundo cerebro local para creadores. Su recorrido principal es capturar una idea en Inbox, desarrollarla en Markdown, relacionarla con una referencia y programarla en el calendario editorial. Una nota debe seguir siendo legible y editable en Obsidian aunque Crimson Vault no esté abierto.
 
@@ -442,4 +442,4 @@ Los escenarios siguientes son condiciones de aceptación, **no resultados de pru
 | F5.4 | Recorrer captura en Inbox → nota → referencia de inspiración → pieza con checklist y fecha → calendario → exportar/restaurar. Repetir la edición sin red. | Mismos cuerpos, IDs, fechas y vínculos tras restaurar; las acciones locales siguen funcionando con la app cargada aunque voz o embeds no estén disponibles. |
 | F5.5 | Revisar escritorio 1440×900, móvil 360×800, zoom al 200%, teclado, lector de pantalla y movimiento reducido en ambos temas. | Sin solapamientos ni scroll horizontal de página; foco visible/restaurado, navegación alternativa para Canvas y arrastre, estados anunciados y contrastes AA sobre superficies compuestas. Registrar resultados y excepciones reales, no inferirlos de los tokens. |
 
-**Registro de aprobación:** el responsable del producto cerró la Fase 0 y autorizó únicamente la Fase 1, con Tailwind CSS para la implementación del shell. La aprobación documental no acredita los escenarios de navegador. La Fase 2 requiere una nueva confirmación.
+**Registro de aprobación:** el responsable aprobó las Fases 0 y 1 y luego sustituyó la pausa entre fases por ejecución continua de Fases 2 a 5. Se mantienen los requisitos funcionales y, antes de publicar cada fase, son obligatorios el build de producción, las unitarias y las E2E en verde. Solo entonces se hace commit y push a la rama actual.

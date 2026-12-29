@@ -5,8 +5,9 @@ import { SmoothScrollService } from '../../core/services/smooth-scroll.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { ShellConfigStore } from '../../core/state/shell-config.store';
 import { IconComponent } from '../../shared/ui/icon';
+import { SyncPanel } from './sync-panel';
 
-@Component({ selector: 'cv-settings', imports: [CdkDrag, CdkDragHandle, CdkDropList, IconComponent],
+@Component({ selector: 'cv-settings', imports: [CdkDrag, CdkDragHandle, CdkDropList, IconComponent, SyncPanel],
   templateUrl: './settings-panel.html', styleUrl: './settings-panel.css', changeDetection: ChangeDetectionStrategy.OnPush })
 export class SettingsPanel {
   protected readonly store = inject(ShellConfigStore);
