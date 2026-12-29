@@ -14,5 +14,9 @@ export const routes: Routes = [
 	{ path:'boveda',canActivate:[sectionGuard('vault')],loadComponent:()=>import('./features/vault/explorer').then(module=>module.Explorer) },
 	{ path:'notas/:id',canActivate:[sectionGuard('vault')],canDeactivate:[(editor:Editor)=>editor.flush()],loadComponent:()=>import('./features/vault/editor').then(module=>module.Editor) },
 	{ path:'grafo',canActivate:[sectionGuard('vault')],loadComponent:()=>import('./features/vault/graph').then(module=>module.Graph) },
+	{ path:'inspiracion',canActivate:[sectionGuard('inspiration')],loadComponent:()=>import('./features/inspiration/hub').then(module=>module.Hub) },
+	{ path:'recursos',canActivate:[sectionGuard('resources')],loadComponent:()=>import('./features/resources/resources').then(module=>module.Resources) },
+	{ path:'pipeline',canActivate:[sectionGuard('pipeline')],loadComponent:()=>import('./features/editorial/editorial').then(module=>module.Editorial) },
+	{ path:'calendario',data:{calendar:true},canActivate:[sectionGuard('pipeline')],loadComponent:()=>import('./features/editorial/editorial').then(module=>module.Editorial) },
 	{ path:'**',loadComponent:()=>import('./shared/ui/feature-page').then(module=>module.UnavailablePage) },
 ];

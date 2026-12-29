@@ -17,6 +17,7 @@ export class Workspace {
   protected readonly theme = inject(ThemeService);
   protected readonly sync = inject(VaultSyncService);
   protected readonly notes=inject(NotesService);private readonly router=inject(Router);
+  protected readonly destinations={vault:'/boveda',inspiration:'/inspiracion',resources:'/recursos',pipeline:'/pipeline'} as const;
   protected readonly editingHero=signal(false);protected readonly hero=computed(()=>this.sync.snapshot().config.hero);
   protected async newNote(){const id=await this.notes.create();if(id)await this.router.navigate(['/notas',id]);}
   protected async setHero(title:string,subtitle:string,weeklyFocus:string,animatedBackground:boolean){if(!title.trim())return;const res=await this.sync.edit(v=>({...v,config:{...v.config,hero:{title:title.trim(),subtitle,weeklyFocus,animatedBackground}}}));if(res.ok)this.editingHero.set(false);}

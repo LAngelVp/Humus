@@ -29,7 +29,7 @@
             <div class="hero-copy"><span class="eyebrow hero-label"><i></i>CENTRO DE MANDO</span>
               <h1 id="hero-title">{{hero().title}}<span>.</span></h1><p>{{hero().subtitle}}</p>@if(hero().weeklyFocus){<p class="weekly">Enfoque semanal: {{hero().weeklyFocus}}</p>}
               <div class="hero-actions"><button class="primary" [disabled]="!store.visible().includes('vault')" (click)="newNote()"><cv-icon name="plus" [size]="17"/>Nueva nota</button><button class="secondary" (click)="editingHero.set(!editingHero())">Editar cabecera</button>
-                @if (modules()[0]; as first) { <a [href]="'#' + first" (click)="go(first,$event)">Ver módulos <cv-icon name="down" [size]="15" /></a> }</div>
+                @if(store.visible().includes('inspiration')){<a routerLink="/inspiracion">Guardar link <cv-icon name="external" [size]="15"/></a>}</div>
             </div>
           </div>
           @if(editingHero()){<form class="workbar" (submit)="$event.preventDefault();setHero(heroName.value,sub.value,focus.value,ambient.checked)"><label>Título del centro<input #heroName required maxlength="90" [value]="hero().title"></label><label>Subtítulo<input #sub [value]="hero().subtitle"></label><label>Enfoque semanal<input #focus [value]="hero().weeklyFocus"></label><label><input #ambient type="checkbox" [checked]="hero().animatedBackground"> Fondo animado</label><button class="primary">Guardar cabecera</button></form>}
@@ -47,7 +47,7 @@
           <div class="print"><img [src]="'prints/' + id + '.png'" alt=""><span class="print-code">CV : {{info[id].code}}</span></div>
           <div class="card-body"><div class="card-meta"><cv-icon [name]="id" [size]="15" /> MÓDULO {{info[id].code}}</div>
             <h3 [id]="id + '-title'">{{info[id].title}}</h3>
-            <div class="card-foot">@if(id==='vault'){<a routerLink="/boveda">Abrir bóveda ↗</a>}@else{<span>Fase 04</span>}<button type="button" class="card-settings" [attr.aria-label]="'Configurar ' + info[id].title" [title]="'Configurar ' + info[id].title" (click)="settings($event,id)"><cv-icon name="settings" [size]="16" /></button></div>
+            <div class="card-foot"><a [routerLink]="destinations[id]">Abrir {{info[id].nav.toLowerCase()}} ↗</a><button type="button" class="card-settings" [attr.aria-label]="'Configurar ' + info[id].title" [title]="'Configurar ' + info[id].title" (click)="settings($event,id)"><cv-icon name="settings" [size]="16" /></button></div>
           </div>
         </section>
       }
