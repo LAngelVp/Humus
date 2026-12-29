@@ -3,17 +3,23 @@ import { SECTION_INFO, SectionId } from '../../core/models/shell';
 import { SmoothScrollService } from '../../core/services/smooth-scroll.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
+import { NotesService } from '../../core/services/notes.service';
+import { Router,RouterLink } from '@angular/router';
 import { ShellConfigStore } from '../../core/state/shell-config.store';
 import { RevealDirective } from '../../shared/directives/reveal';
 import { IconComponent } from '../../shared/ui/icon';
 import { SettingsPanel } from './settings-panel';
 
-@Component({ selector: 'cv-workspace', imports: [IconComponent, SettingsPanel, RevealDirective],
+@Component({ selector: 'cv-workspace', imports: [IconComponent, SettingsPanel, RevealDirective,RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush, templateUrl: './workspace.html', styleUrl: './workspace.css' })
 export class Workspace {
   protected readonly store = inject(ShellConfigStore);
   protected readonly theme = inject(ThemeService);
   protected readonly sync = inject(VaultSyncService);
+  protected readonly notes=inject(NotesService);private readonly router=inject(Router);
+  protected readonly editingHero=signal(false);protected readonly hero=computed(()=>this.sync.snapshot().config.hero);
+  protected async newNote(){const id=await this.notes.create();if(id)await this.router.navigate(['/notas',id]);}
+  protected async setHero(title:string,subtitle:string,weeklyFocus:string,animatedBackground:boolean){if(!title.trim())return;const res=await this.sync.edit(v=>({...v,config:{...v.config,hero:{title:title.trim(),subtitle,weeklyFocus,animatedBackground}}}));if(res.ok)this.editingHero.set(false);}
   protected readonly scroll = inject(SmoothScrollService);
   private readonly doc = inject(DOCUMENT);
   private readonly panel = viewChild.required(SettingsPanel);

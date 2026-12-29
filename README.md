@@ -22,7 +22,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Vitest comprueba estado, temas, ciclo de Lenis y proyección del dashboard. Playwright prueba Chromium de escritorio (1440×900) y móvil emulado (360×800): anclas, foco, opacidad, presets, espacio vacío, movimiento del sistema y arrastre con ratón o toque. El runner levanta el servidor en el puerto 4317 o reutiliza el local en desarrollo. `CV_TEST_URL` permite usar un servidor ya iniciado y `PW_CHROMIUM_EXECUTABLE` un Chromium ya provisionado. Las capturas se escriben en `test-results/`; no se versionan. El build de producción está en `dist/crimson-vault/browser/`.
+Vitest comprueba la lógica y los servicios. Playwright prueba Chromium de escritorio (1440×900) y móvil emulado (360×800). Por defecto arranca un servidor temporal en loopback:4318 sobre `dist/crimson-vault/browser/`; ejecuta el build antes de los E2E. Esto no reinicia ni comparte el servidor de desarrollo de 4317. `CV_TEST_URL` permite usar un servidor ya iniciado y `PW_CHROMIUM_EXECUTABLE` un Chromium ya provisionado. Las capturas se escriben en `test-results/`; no se versionan.
 
 ## Persistencia
 
