@@ -1,10 +1,16 @@
 import { vi } from 'vitest';
 import { newPiece, now, PipelineItem,uid } from '../../core/models/vault';
 import {classify} from '../inspiration/curation';
+import {parseShare} from '../inspiration/share';
 import { ClipboardService } from '../resources/clipboard.service';
 import {daysFor,movePiece,progress,stepDate,validDay,withoutPiece} from './editorial.service';
 
 describe('curación y editorial',()=>{
+  it('interpreta title/text/url y rechaza destinos inválidos o con credenciales',()=>{
+    expect(parseShare(new URLSearchParams({text:'Ver https://x.com/estudio/status/7',title:'Guion'}))).toMatchObject({title:'Guion',text:'Ver',platform:'X / Twitter'});
+    for(const url of ['javascript:alert(1)','https://user@example.com','/notas','https://foo bar'])expect(parseShare(new URLSearchParams({url,text:'https://example.org'}))).toBeNull();
+    for(const url of ['https://youtu.be/123','https://www.tiktok.com/video/1','https://www.instagram.com/p/1'])expect(parseShare(new URLSearchParams({url}))?.url).toBe(url);
+  });
   it('elimina una pieza y cierra únicamente el hueco de su columna', () => {
     const head = newPiece('Primera', 'idea', 0),
       middle = newPiece('Segunda', 'idea', 1),

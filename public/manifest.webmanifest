@@ -1,0 +1,10 @@
+{
+  "id": "/", "name": "Humus Inspiration", "short_name": "Humus", "lang": "es",
+  "start_url": "/", "scope": "/", "display": "standalone", "background_color": "#050507", "theme_color": "#e61e2a",
+  "icons": [
+    {"src":"/icons/humus-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"/icons/humus-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"/icons/humus-maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ],
+  "share_target": {"action":"/share","method":"GET","enctype":"application/x-www-form-urlencoded","params":{"title":"title","text":"text","url":"url"}}
+}

@@ -11,6 +11,7 @@ const sectionGuard=(id:SectionId):CanActivateFn=>async()=>{
 
 export const routes: Routes = [
 	{ path: '', loadComponent: () => import('./features/shell/workspace').then(module => module.Workspace) },
+	{ path:'share',loadComponent:()=>import('./features/inspiration/share').then(module=>module.SharePage) },
 	{ path:'boveda',canActivate:[sectionGuard('vault')],loadComponent:()=>import('./features/vault/explorer').then(module=>module.Explorer) },
 	{ path:'notas/:id',canActivate:[sectionGuard('vault')],canDeactivate:[(editor:Editor)=>editor.flush()],loadComponent:()=>import('./features/vault/editor').then(module=>module.Editor) },
 	{ path:'grafo',canActivate:[sectionGuard('vault')],loadComponent:()=>import('./features/vault/graph').then(module=>module.Graph) },

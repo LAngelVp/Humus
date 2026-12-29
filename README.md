@@ -54,6 +54,8 @@ El asistente de diagramas ofrece **flujo, secuencia, mapa mental, arquitectura, 
 
 ## Desarrollo local
 
+En producción HTTPS, Humus Inspiration se puede instalar desde el menú del navegador. En sistemas compatibles con Web Share Target, selecciona **Humus Inspiration** en el menú Compartir de otra aplicación y elige **Guardar en Inspiración** o **Guardar en Inbox**. Recibir un enlace no lo abre ni lo guarda automáticamente. Si el sistema no ofrece destinos PWA, la captura manual de URL sigue disponible. El despliegue Vercel sirve el directorio `dist/crimson-vault/browser`; el service worker está desactivado en desarrollo.
+
 Angular 21 LTS con TypeScript estricto, Tailwind CSS 4, Lenis y Angular CDK. Usar Node 24.22.1 (también indicado en `.nvmrc`) y npm 12.2.3. Desde la raíz:
 
 ```sh

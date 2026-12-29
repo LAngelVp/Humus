@@ -20,7 +20,7 @@ export function classify(input:string):LinkPreview|null {
 @Injectable({ providedIn: 'root' })
 export class CurationService {
   private readonly sync = inject(VaultSyncService);
-  async add(raw: string) {
+  async add(raw: string, shared?: {title:string;text:string}) {
     const preview = classify(raw);
     if (!preview) return null;
     let id: Id<'link'> | null = null,
@@ -44,8 +44,8 @@ export class CurationService {
             updatedAt: time,
             url: preview.url,
             platform: preview.platform,
-            title: preview.domain,
-            adaptationNotes: '',
+            title: shared?.title || preview.domain,
+            adaptationNotes: shared?.text ?? '',
             collectionIds: [],
             favorite: false,
           },

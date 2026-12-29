@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist/crimson-vault/browser",
+  "rewrites": [
+    { "source": "/((?!api(?:/|$)|assets(?:/|$)|icons(?:/|$)|media(?:/|$)|prints(?:/|$)|diagramas(?:/|$)|_vercel(?:/|$)|.*\\.).*)", "destination": "/index.html" }
+  ]
+}
