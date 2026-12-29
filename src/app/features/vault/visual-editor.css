@@ -1,0 +1,140 @@
+@import 'prosemirror-view/style/prosemirror.css';
+cv-visual-editor {
+  display: block;
+  min-width: 0;
+}
+.visual-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+}
+.visual-toolbar select {
+  max-width: 100%;
+  margin-right: 5px;
+  padding: 4px 6px;
+  min-height: 44px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: 13px var(--font-ui);
+}
+.visual-toolbar .icon-btn {
+  width: 38px;
+  height: 44px;
+  flex: none;
+}
+.visual-toolbar [aria-pressed='true'] {
+  color: var(--accent-secondary);
+  background: var(--accent-wash);
+}
+.visual-toolbar :disabled {
+  opacity: 0.45;
+}
+.visual-page {
+  min-height: 265px;
+  padding: 5px 8px;
+  outline: none;
+  overflow-wrap: anywhere;
+  caret-color: var(--accent-secondary);
+}
+.visual-page:focus-visible {
+  outline: 2px solid var(--accent-secondary);
+  outline-offset: 2px;
+}
+.visual-page p {
+  min-height: 1.55em;
+  margin: 0 0 0.6em;
+}
+.visual-page :is(ul, ol) {
+  padding-inline-start: 1.6em;
+}
+.visual-page ul {
+  list-style: disc;
+}
+.visual-page ol {
+  list-style: decimal;
+}
+.visual-page li > p {
+  margin: 0;
+}
+.visual-page blockquote {
+  border-inline-start: 3px solid var(--accent-secondary);
+  padding-inline-start: 12px;
+}
+.visual-page :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0.6em 0 0.3em;
+}
+.visual-page h1 {
+  font-size: 27px;
+}
+.visual-page h2 {
+  font-size: 22px;
+}
+.visual-page h3 {
+  font-size: 18px;
+}
+.visual-page strong {
+  font-weight: 700;
+}
+.visual-page em {
+  font-style: italic;
+}
+.visual-source-block {
+  border-block: 1px solid var(--line);
+  padding: 4px 0;
+  margin-block: 0.6em;
+  white-space: normal;
+}
+.visual-source-block pre {
+  white-space: pre-wrap;
+}
+.visual-block-edit {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+  font: 12px var(--font-ui);
+}
+.visual-block-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 16px;
+  width: min(600px, calc(100% - 24px));
+  max-height: 85dvh;
+  overflow: auto;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: var(--glass-border-hover);
+  border-radius: 8px;
+}
+.visual-block-dialog::backdrop {
+  background: #0009;
+}
+.visual-block-dialog h2 {
+  margin: 0 0 12px;
+}
+.editor-grid .visual-block-dialog textarea {
+  min-height: 160px;
+  width: 100%;
+  font: 14px var(--font-mono);
+}
+.visual-block-dialog .workbar {
+  justify-content: end;
+  margin-bottom: 0;
+}
+@media (max-width: 600px) {
+  .visual-toolbar .icon-btn,
+  .visual-block-edit {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

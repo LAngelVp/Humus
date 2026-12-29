@@ -15,6 +15,7 @@ import { BatchAction } from './bulk-notes';
 import { ExplorerStore } from './explorer-store';
 
 const dialogNames = {
+  delete: 'Eliminar notas',
   move: 'Mover notas',
   tags: 'Editar etiquetas',
   stage: 'Cambiar etapa editorial',
@@ -99,11 +100,13 @@ export class ExplorerActions {
     if (!req) return;
     const stage = this.stage();
     const action: BatchAction =
-      req.mode === 'move'
-        ? { kind: 'move', folder: this.folder() }
-        : req.mode === 'stage'
-          ? { kind: 'stage', value: stage === 'none' ? null : stage }
-          : { kind: 'tags', add: this.add(), values: this.tags().split(',') };
+      req.mode === 'delete'
+        ? { kind: 'delete' }
+        : req.mode === 'move'
+          ? { kind: 'move', folder: this.folder() }
+          : req.mode === 'stage'
+            ? { kind: 'stage', value: stage === 'none' ? null : stage }
+            : { kind: 'tags', add: this.add(), values: this.tags().split(',') };
     if (await this.store.batch(action, req.ids, req.revision)) this.close();
   }
 }

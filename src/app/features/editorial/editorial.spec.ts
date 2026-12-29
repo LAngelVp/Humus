@@ -1,10 +1,24 @@
 import { vi } from 'vitest';
-import { now, PipelineItem,uid } from '../../core/models/vault';
+import { newPiece, now, PipelineItem,uid } from '../../core/models/vault';
 import {classify} from '../inspiration/curation';
 import { ClipboardService } from '../resources/clipboard.service';
-import {daysFor,movePiece,progress,stepDate,validDay} from './editorial.service';
+import {daysFor,movePiece,progress,stepDate,validDay,withoutPiece} from './editorial.service';
 
 describe('curación y editorial',()=>{
+  it('elimina una pieza y cierra únicamente el hueco de su columna', () => {
+    const head = newPiece('Primera', 'idea', 0),
+      middle = newPiece('Segunda', 'idea', 1),
+      tail = newPiece('Tercera', 'idea', 2),
+      other = newPiece('En guion', 'script', 0);
+    const next = withoutPiece([tail, other, head, middle], middle.id);
+    expect(next.map((item) => [item.id, item.position])).toEqual([
+      [tail.id, 1],
+      [other.id, 0],
+      [head.id, 0],
+    ]);
+    expect(next[1]).toBe(other);
+    expect(next[2]).toBe(head);
+  });
   it('detecta hosts reales, conserva parámetros de contenido y deduplica las variantes de vídeo',()=>{
     const video='dQw4w9WgXcQ',refs=[`https://youtube.com/watch?v=${video}`,`https://youtu.be/${video}?si=test`,`https://www.youtube.com/shorts/${video}`];for(const url of refs){const link=classify(url)!;expect(link.key).toBe('youtube:'+video);expect(link.thumbs).toHaveLength(2);expect(link.embed).toBe('https://www.youtube-nocookie.com/embed/'+video);}
     for(const [url,platform]of [['https://www.tiktok.com/@studio/video/123','tiktok'],['https://x.com/studio/status/123','x'],['https://twitter.com/studio/status/123','x'],['https://www.facebook.com/studio/posts/123','facebook'],['https://www.instagram.com/p/cv123/','instagram'],['https://example.org/youtube.com','web']])expect(classify(url)?.platform).toBe(platform);

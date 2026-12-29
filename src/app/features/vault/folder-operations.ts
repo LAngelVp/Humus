@@ -79,9 +79,21 @@ export function removeFolder(vault: VaultSnapshot, path: string): VaultSnapshot 
   const parent = parentOf(path);
   if (parent) meta[parent] ??= {};
   for (const key of Object.keys(meta)) if (inBranch(key, path)) delete meta[key];
+  return { ...withoutNotes(vault, removed), folderMeta: meta };
+}
+export function removeNotes(vault: VaultSnapshot, ids: ReadonlySet<Id<'note'>>): VaultSnapshot {
+  const targets = vault.notes.filter((note) => ids.has(note.id));
+  if (!ids.size || targets.length !== ids.size) throw Error('La selección de notas ya no existe.');
+  const meta = { ...folderMetadata(vault) };
+  for (const note of targets) {
+    const parent = parentOf(note.path);
+    if (parent) meta[parent] ??= {};
+  }
+  return { ...withoutNotes(vault, ids), folderMeta: meta };
+}
+function withoutNotes(vault: VaultSnapshot, removed: ReadonlySet<Id<'note'>>): VaultSnapshot {
   return {
     ...vault,
-    folderMeta: meta,
     notes: vault.notes.filter((note) => !removed.has(note.id)),
     pinnedNoteIds: (vault.pinnedNoteIds ?? []).filter((id) => !removed.has(id)),
     pipeline: vault.pipeline.map((piece) =>

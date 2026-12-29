@@ -1,0 +1,60 @@
+<div class="visual-toolbar" role="group" aria-label="Formato visual">
+  <select #style aria-label="Estilo del párrafo" (change)="heading(style.value)">
+    @for (size of levels; track size) {
+      <option [value]="size" [selected]="level() === size">{{ size ? 'Título ' + size : 'Párrafo' }}</option>
+    }
+  </select>
+  @for (tool of formats; track tool[0]) {
+    <button
+      class="icon-btn"
+      type="button"
+      [attr.aria-label]="tool[2]"
+      [title]="tool[2]"
+      [disabled]="!enabled(tool[0])"
+      [attr.aria-pressed]="tool[0] === 'undo' || tool[0] === 'redo' ? null : active(tool[0])"
+      (mousedown)="$event.preventDefault()"
+      (click)="run(tool[0])"
+    >
+      <cv-icon [name]="tool[1]" [size]="17" />
+    </button>
+  }
+  <button
+    type="button"
+    class="icon-btn"
+    title="Añadir párrafo al final"
+    aria-label="Añadir párrafo al final"
+    (mousedown)="$event.preventDefault()"
+    (click)="append()"
+  >
+    <cv-icon name="plus" [size]="17" />
+  </button>
+</div>
+<div #surface class="visual-surface" data-native-scroll></div>
+<dialog
+  #blockDialog
+  class="visual-block-dialog"
+  aria-labelledby="visual-block-title"
+  (cancel)="close($event)"
+  data-native-scroll
+>
+  <h2 id="visual-block-title">Editar bloque Markdown</h2>
+  <form (submit)="$event.preventDefault(); apply()">
+    <label class="field"
+      >Fuente del bloque<textarea
+        autofocus
+        #raw
+        rows="9"
+        spellcheck="false"
+        [value]="draft()"
+        (input)="draft.set(raw.value)"
+      ></textarea>
+    </label>
+    @if (blockError()) {
+      <p role="alert">{{ blockError() }}</p>
+    }
+    <div class="workbar">
+      <button class="secondary" type="button" (click)="close()">Cancelar</button
+      ><button type="submit" class="primary" [disabled]="!!blockError()">Aplicar bloque</button>
+    </div>
+  </form>
+</dialog>

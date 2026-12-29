@@ -12,6 +12,7 @@ import {
   pinNote,
   relocate,
   removeFolder,
+  removeNotes,
   styleFolder,
 } from './folder-operations';
 import {
@@ -390,7 +391,9 @@ export class ExplorerStore {
     }
     return ok;
   }
-  async remove(path: string, revision: number) {
+  async remove(item: ExplorerItem, revision: number) {
+    if (item.kind === 'note') return this.save((vault) => removeNotes(vault, new Set([item.id])), revision);
+    const path = item.path;
     const ok = await this.save((v) => removeFolder(v, path), revision);
     if (ok) this.select(parentOf(path));
     return ok;

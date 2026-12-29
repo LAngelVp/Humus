@@ -45,4 +45,18 @@ export class EditorialService {
   move(id: Id<'piece'>, stage: Stage, index = Number.MAX_SAFE_INTEGER) {
     return this.sync.edit((v) => ({ ...v, pipeline: movePiece(v.pipeline, id, stage, index) }));
   }
+  remove(id:Id<'piece'>){return this.sync.edit(vault=>({...vault,pipeline:withoutPiece(vault.pipeline,id)}));}
+}
+
+export function withoutPiece(items: readonly PipelineItem[], id: Id<'piece'>): readonly PipelineItem[] {
+  const removed = items.find((item) => item.id === id);
+  if (!removed) return items;
+  const time = now();
+  return items
+    .filter((item) => item.id !== id)
+    .map((item) =>
+      item.stage === removed.stage && item.position > removed.position
+        ? { ...item, position: item.position - 1, updatedAt: time }
+        : item,
+    );
 }

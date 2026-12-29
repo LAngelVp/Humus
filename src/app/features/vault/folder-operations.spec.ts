@@ -1,12 +1,39 @@
-import { emptyVault, newNote, now, uid } from '../../core/models/vault';
+import { emptyVault, newNote, newPiece, now, snapshotSchema, uid } from '../../core/models/vault';
 import { MarkdownParserService } from '../../core/services/markdown-parser.service';
-import { cleanName, createFolder, pinNote, relocate, removeFolder, styleFolder } from './folder-operations';
+import {
+  cleanName,
+  createFolder,
+  pinNote,
+  relocate,
+  removeFolder,
+  removeNotes,
+  styleFolder,
+} from './folder-operations';
 
 describe('refactorización por identidad', () => {
   const parser = new MarkdownParserService();
   const film = newNote('Guiones/YouTube/2026/Luz.md', 'Luz'),
     other = newNote('Ideas/Luz.md', 'Luz');
   const tag = '[[Guiones/YouTube/2026/Luz|Ver luz]]';
+  it('elimina por UUID sin perder la carpeta, la pieza ni el texto de las notas supervivientes', () => {
+    const ref = newNote('Inbox/Ref.md', 'Referencia', `${tag}\n\n\`${tag}\``);
+    const piece = newPiece('Rodaje', 'script', 0, film.id);
+    const vault = {
+      ...emptyVault(),
+      notes: [film, other, ref],
+      pinnedNoteIds: [film.id, other.id],
+      pipeline: [piece],
+    };
+    const next = removeNotes(vault, new Set([film.id]));
+    expect(snapshotSchema.safeParse(next).success).toBe(true);
+    expect(next.notes).toEqual([other, ref]);
+    expect(next.notes[1]).toBe(ref);
+    expect(next.pinnedNoteIds).toEqual([other.id]);
+    expect(next.folderMeta?.['Guiones/YouTube/2026']).toBeDefined();
+    expect(next.pipeline[0]).toMatchObject({ id: piece.id, stage: 'script', noteId: null });
+    expect(() => removeNotes(vault, new Set([film.id, uid<'note'>()]))).toThrow();
+    expect(vault.notes).toHaveLength(3);
+  });
   it('cambia solo destinos identificados en el Markdown fuente y en las menciones editoriales', () => {
     const text = `> - **${tag}** y [[  Guiones/YouTube/2026/Luz.md  ]]\r\n\r\n\`${tag}\` \\${tag}\r\n\r\n~~~md\r\n${tag}\r\n~~~\r\n\r\n    ${tag}\r\n\r\n[[Ideas/Luz]] [[No existe]] [[Luz]]\r\n`;
     const ref = newNote('Inbox/Referencia.md', 'Referencia', text),

@@ -11,7 +11,7 @@ Desde la cápsula, **Capturar** crea una nota en Inbox, incluso si la Bóveda es
 | Centro de mando | Editar título y enfoque semanal; consultar notas, enlaces, piezas en producción y sprints. |
 | Bóveda | Navegar por subcarpetas, fijar notas y carpetas, alternar Bento/Lista y mover rutas con wikilinks por identidad. El editor conserva plantillas, backlinks, grafo, Zen y teleprompter. |
 | Inspiración | Capturar URLs, anotar qué adaptar, agrupar en colecciones y alternar Bento/Carrusel. El original sigue disponible si el proveedor no permite el embed. |
-| Recursos | Crear y copiar hooks, CTAs, briefs de miniatura y hashtags, conservando el contenido multilínea. |
+| Recursos | Crear, editar, copiar y eliminar hooks, CTAs, briefs de miniatura y hashtags. Editar permite cambiar la categoría sin cambiar el UUID. |
 | Editorial | Ordenar piezas por arrastre o teclado, vincular nota y referencia, completar tareas y programar la misma pieza en calendario de mes o semana. |
 
 ## Explorador de bóveda
@@ -24,6 +24,8 @@ Los catálogos y respaldos v1 anteriores se abren sin migración. Las carpetas v
 
 **Seleccionar y organizar.** Usa las casillas en Bento o Lista, `Shift` para un rango en el orden visible o `Ctrl`/`Cmd` + clic en el cuerpo de una tarjeta para alternarla. La casilla de la barra selecciona todas las notas visibles. Puedes mover, fijar, desfijar, añadir o quitar etiquetas de cabecera y asignar una etapa editorial. Se guarda una sola revisión para todo el lote; si un nombre colisiona, no se mueve ninguna nota. Cambiar de vista conserva la selección. Al filtrar se retiran de la selección las notas ocultas.
 
+**Eliminar notas.** Usa `…` → **Eliminar nota**, la papelera del editor o **Eliminar selección** en la barra de lote. Revisa las rutas antes de confirmar: se eliminan los `.md` administrados y sus fijados, no la carpeta, los adjuntos ni las piezas vinculadas. No se altera el texto de otras notas; un wikilink sin destino puede revisarse con el filtro **Con enlaces rotos**.
+
 La etapa pertenece a las **piezas**, no al archivo `.md`: asignarla mueve todas las piezas vinculadas a la nota o crea una si falta. **Quitar etapa** desvincula esas piezas sin borrar sus fechas, checklists o referencias. Quitar una etiqueta de cabecera no borra el hashtag que el autor haya escrito en el cuerpo.
 
 **Vista rápida.** Pulsa el ojo o el cuerpo de una tarjeta para inspeccionar su Markdown, fecha de modificación, etiquetas, etapas y relaciones. El título sigue abriendo el editor. Los enlaces a otras notas y sus backlinks cambian solo el inspector, aunque el destino esté fuera de los filtros. En móvil se abre un panel inferior; ciérralo con la cruz o `Esc` para volver al control de origen. Consultar no crea notas ni descarga imágenes externas.
@@ -32,6 +34,10 @@ La etapa pertenece a las **piezas**, no al archivo `.md`: asignarla mueve todas 
 
 ## Bloques Markdown
 
+**Escribir en la vista previa.** En una nota, pulsa **Escribir en vista previa** junto al selector de vista. Puedes escribir directamente en la página, cambiar el nivel de un título, aplicar negrita o cursiva, crear listas y citas, y deshacer o rehacer. **Leer vista previa** vuelve a la lectura con enlaces navegables. En Dividido, la fuente y el texto visual comparten el mismo borrador y autoguardado. ProseMirror se carga bajo demanda desde la aplicación; una vez preparada la caché de producción, también funciona sin red.
+
+Las tablas GFM, tareas, callouts, diagramas y cercas se muestran renderizados en el editor visual. **Editar bloque** permite modificar su Markdown en un diálogo o cancelar sin guardar. Solo se persiste Markdown, nunca HTML o SVG. Los bloques que no editas conservan su fuente y separadores originales.
+
 En una nota, usa la barra **Insertar** de los modos Editor y Dividido. La inserción ocupa la selección o el punto del cursor; cancelar el asistente no cambia la nota. La tabla permite elegir **1–8 filas de datos y 1–6 columnas**, editar encabezados y alinear cada columna. El cursor queda en la primera celda de datos. Tareas y citas admiten texto seleccionado de varias líneas; los bloques de código conservan ejemplos que ya contienen cercas.
 
 El asistente de diagramas ofrece **flujo, secuencia, mapa mental, arquitectura, calendario de publicación y ciclo de revisión**. Edita la fuente para ver el resultado en vivo. En el archivo solo se guarda la cerca `mermaid`: el SVG y los avisos no forman parte del Markdown ni del catálogo. Un error muestra el detalle y la fuente del bloque sin impedir el guardado ni el dibujo de otros diagramas. Mermaid se ejecuta localmente y sin CDN, también en producción una vez preparada la caché offline. La vista limita el tamaño a 24 000 caracteres y controla su propia configuración.
@@ -39,6 +45,12 @@ El asistente de diagramas ofrece **flujo, secuencia, mapa mental, arquitectura, 
 **Estructura** inserta una **Ficha de escena** (intención, planos y checklist) o una **Guía de entrevista** (enfoque, preguntas y seguimiento) sin reemplazar la nota completa. Solo con foco en el cuerpo del editor, `Ctrl+Shift` (o `Cmd+Shift`) más `1`, `2`, `3`, `4` o `5` activa respectivamente **Tabla**, **Diagrama**, **Tarea**, **Estructura** o **Wikilink**. El asistente respeta la selección y `Esc` cancela. `Ctrl/Cmd+K` sigue abriendo la paleta global.
 
 **Wikilink** propone notas por ruta y admite un alias opcional. **Adjunto** acepta una ruta desde la raíz de la bóveda (p. ej., `Adjuntos/Plan de rodaje.pdf`) o una ruta explícita `./` o `../` desde la nota. Se guarda un enlace Markdown relativo; la vista previa identifica el destino sin intentar abrirlo como ruta de la SPA. No se suben ni se descargan binarios.
+
+## Enlaces, recursos y piezas
+
+- **Inspiración:** la papelera de cada tarjeta (Bento y Carrusel) y **Eliminar enlace** en su ficha realizan la misma operación. Se conservan las piezas editoriales; solo se quita su vínculo al enlace. Para renombrar o eliminar una **colección**, selecciónala en el filtro. Eliminarla no elimina sus enlaces.
+- **Recursos:** el lápiz abre el recurso en el formulario de edición; puedes cambiar nombre, texto y categoría sin duplicarlo. La papelera pide confirmación y elimina únicamente ese recurso.
+- **Pipeline y Calendario:** abre **Detalle de pieza** → **Eliminar pieza**. La pieza y sus tareas desaparecen de ambas vistas y se reajusta el orden de su columna. La nota y la liga vinculadas permanecen.
 
 ## Desarrollo local
 

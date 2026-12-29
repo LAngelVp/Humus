@@ -1,16 +1,138 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { HookItem, now,uid } from '../../core/models/vault';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { HookItem, now, uid } from '../../core/models/vault';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
 import { PageHead } from '../../shared/ui/feature-page';
+import { IconComponent } from '../../shared/ui/icon';
 import { ClipboardService } from './clipboard.service';
 
-@Component({imports:[PageHead],changeDetection:ChangeDetectionStrategy.OnPush,template:`<main class="feature-page"><cv-page-head section="Recursos"/><div class="feature-title"><div><small class="eyebrow">RECURSOS / 03</small><h1>Banco de hooks y recursos</h1></div></div>
-  <div class="segmented">@for(option of categories;track option.key){<button [attr.aria-pressed]="category()===option.key" (click)="category.set(option.key)">{{option.name}}</button>}</div><form class="workbar" (submit)="$event.preventDefault();add(title,body)"><label>Nombre del recurso<input #title required></label><label>Contenido<textarea class="feature-input" #body required></textarea></label><button class="primary">Crear recurso</button></form><p role="status">{{message()}}</p>
-  <ul class="record-list">@for(item of items();track item.id){<li><div><strong>{{item.title}}</strong><pre #content>{{item.content}}</pre></div><button class="secondary" (click)="copy(item,content)">Copiar</button></li>}@empty{<li>Sin recursos en esta categoría.</li>}</ul></main>`,styles:`pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 var(--font-mono)}.segmented{width:fit-content;flex-wrap:wrap}`})
+@Component({
+  imports: [PageHead, IconComponent, ReactiveFormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './resources.html',
+  styles: `
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font: 14px/1.5 var(--font-mono);
+    }
+    .segmented {
+      width: fit-content;
+      flex-wrap: wrap;
+    }
+    .record-list li {
+      flex-wrap: wrap;
+    }
+    .resource-text {
+      min-width: 0;
+      flex: 1 1 16rem;
+      overflow-wrap: anywhere;
+    }
+    .resource-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+  `,
+})
 export class Resources {
-  private readonly sync=inject(VaultSyncService);private readonly clipboard=inject(ClipboardService);
-  protected readonly categories=[{key:'hook',name:'Hooks'},{key:'cta',name:'CTAs'},{key:'thumbnail',name:'Miniaturas'},{key:'hashtag',name:'Hashtags'}] as const;
-  protected readonly category=signal<HookItem['category']>('hook');protected readonly items=computed(()=>this.sync.snapshot().hooks.filter(item=>item.category===this.category()));protected readonly message=signal('');
-  protected async add(title:HTMLInputElement,body:HTMLTextAreaElement){if(!title.value.trim()||!body.value.trim())return;const item:HookItem={id:uid<'resource'>(),createdAt:now(),updatedAt:now(),category:this.category(),title:title.value.trim(),content:body.value};const result=await this.sync.edit(v=>({...v,hooks:[...v.hooks,item]}));if(result.ok){title.value='';body.value='';}this.message.set(result.ok?'Recurso creado.':'No guardado.');}
-  protected async copy(item:HookItem,element:HTMLElement){if(await this.clipboard.copy(item.content)){this.message.set('Copiado al portapapeles.');return;}const range=document.createRange();range.selectNodeContents(element);const selection=getSelection();selection?.removeAllRanges();selection?.addRange(range);this.message.set('Portapapeles no disponible. Texto seleccionado para copia manual.');}
+  private readonly sync = inject(VaultSyncService);
+  private readonly clipboard = inject(ClipboardService);
+  protected readonly categories = [
+    { key: 'hook', name: 'Hooks' },
+    { key: 'cta', name: 'CTAs' },
+    { key: 'thumbnail', name: 'Miniaturas' },
+    { key: 'hashtag', name: 'Hashtags' },
+  ] as const;
+  protected readonly category = signal<HookItem['category']>('hook');
+  protected readonly items = computed(() =>
+    this.sync.snapshot().hooks.filter((item) => item.category === this.category()),
+  );
+  protected readonly message = signal('');
+  protected readonly editing = signal<{ item: HookItem; revision: number } | null>(null);
+  protected readonly name = new FormControl('', { nonNullable: true });
+  protected readonly text = new FormControl('', { nonNullable: true });
+  protected readonly targetCategory = signal<HookItem['category']>('hook');
+  private readonly nameInput = viewChild.required<ElementRef<HTMLInputElement>>('title');
+  protected reset() {
+    this.editing.set(null);
+    this.name.reset();
+    this.text.reset();
+  }
+  protected filter(category: HookItem['category']) {
+    if (this.editing()) this.reset();
+    this.category.set(category);
+  }
+  protected begin(item: HookItem) {
+    this.editing.set({ item, revision: this.sync.state().revision });
+    this.name.setValue(item.title);
+    this.text.setValue(item.content);
+    this.targetCategory.set(item.category);
+    this.nameInput().nativeElement.focus();
+  }
+  protected choose(value: string) {
+    const option = this.categories.find((entry) => entry.key === value);
+    if (option) this.targetCategory.set(option.key);
+  }
+  protected async save() {
+    const title = this.name.value.trim(),
+      content = this.text.value,
+      edit = this.editing();
+    if (!title || !content.trim()) return;
+    const time = now(),
+      changes = { title, content, updatedAt: time, category: edit ? this.targetCategory() : this.category() };
+    const vault = this.sync.snapshot();
+    const result = edit
+      ? await this.sync.save(
+          {
+            ...vault,
+            hooks: vault.hooks.map((item) => (item.id === edit.item.id ? { ...item, ...changes } : item)),
+          },
+          edit.revision,
+        )
+      : await this.sync.edit((current) => ({
+          ...current,
+          hooks: [...current.hooks, { ...changes, id: uid<'resource'>(), createdAt: time }],
+        }));
+    if (result.ok) {
+      this.category.set(changes.category);
+      this.reset();
+    }
+    this.message.set(
+      result.ok
+        ? edit
+          ? 'Recurso actualizado.'
+          : 'Recurso creado.'
+        : 'No guardado. Revisa la versión del recurso.',
+    );
+  }
+  protected async remove(item: HookItem) {
+    if (!window.confirm(`¿Eliminar el recurso «${item.title}»?`)) return;
+    const result = await this.sync.edit((vault) => ({
+      ...vault,
+      hooks: vault.hooks.filter((record) => record.id !== item.id),
+    }));
+    if (result.ok && this.editing()?.item.id === item.id) this.reset();
+    this.message.set(result.ok ? 'Recurso eliminado.' : 'No se pudo eliminar el recurso.');
+  }
+  protected async copy(item: HookItem, element: HTMLElement) {
+    if (await this.clipboard.copy(item.content)) {
+      this.message.set('Copiado al portapapeles.');
+      return;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const selection = getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    this.message.set('Portapapeles no disponible. Texto seleccionado para copia manual.');
+  }
 }

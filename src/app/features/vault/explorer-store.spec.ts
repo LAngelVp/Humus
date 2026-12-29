@@ -65,6 +65,17 @@ describe('selección e inspección de la vista activa', () => {
     expect(await store.batch({ kind: 'pin', value: true }, ids, 4)).toBe(false);
     expect(save).not.toHaveBeenCalled();
   });
+  it('no borra notas ocultas después de abrir la confirmación de un lote', async () => {
+    const { store, save, snapshot } = setup();
+    store.selectVisible();
+    const approved = [...store.selection()];
+    store.query.set('Dos');
+    expect(await store.batch({ kind: 'delete' }, approved, store.revision())).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+    expect(await store.batch({ kind: 'delete' }, [second.id], store.revision())).toBe(true);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(snapshot().notes.map((note) => note.id)).toEqual([first.id, last.id]);
+  });
   it('inspeccionar y saltar a un backlink conserva carpeta, filtros y selección, sin guardado', () => {
     const { store, save, snapshot } = setup();
     store.select('Ideas');

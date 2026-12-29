@@ -2,6 +2,91 @@ import { expect,test } from '@playwright/test';
 
 test.use({serviceWorkers:'block'});
 
+test('edita y elimina recursos, colecciones, ligas desde tarjetas y piezas desde calendario', async ({
+  page,
+}) => {
+  const vault = () => page.evaluate(() => JSON.parse(localStorage.getItem('crimson-vault:v1')!).snapshot);
+  await page.goto('/recursos');
+  await page.getByLabel('Nombre del recurso').fill('Gancho');
+  await page.getByLabel('Contenido', { exact: true }).fill('Primera línea');
+  await page.getByRole('button', { name: 'Crear recurso' }).click();
+  await expect(page.getByText('Recurso creado.')).toBeVisible();
+  const initial = (await vault()).hooks[0];
+  await page.getByRole('button', { name: 'Editar recurso: Gancho' }).click();
+  await page.getByLabel('Nombre del recurso').fill('Borrador');
+  await page.getByRole('button', { name: 'Cancelar edición' }).click();
+  await expect(page.locator('.record-list strong')).toHaveText('Gancho');
+  const resourceName = page.getByLabel('Nombre del recurso');
+  await resourceName.evaluate((element) => {
+    const field = element as HTMLInputElement;
+    field.addEventListener('focus', () => (field.dataset['onFocus'] = field.value), { once: true });
+  });
+  await page.getByRole('button', { name: 'Editar recurso: Gancho' }).click();
+  await expect(resourceName).toHaveAttribute('data-on-focus', 'Gancho');
+  await resourceName.fill('Cierre');
+  await page.getByLabel('Categoría del recurso').selectOption('cta');
+  await page.getByLabel('Contenido', { exact: true }).fill('Línea uno\nLínea dos');
+  await page.getByRole('button', { name: 'Guardar recurso' }).click();
+  await expect(page.getByText('Recurso actualizado.')).toBeVisible();
+  expect((await vault()).hooks[0]).toMatchObject({
+    id: initial.id,
+    createdAt: initial.createdAt,
+    title: 'Cierre',
+    category: 'cta',
+    content: 'Línea uno\nLínea dos',
+  });
+  const trash = page.getByRole('button', { name: 'Eliminar recurso: Cierre' });
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await trash.click();
+  await expect(trash).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await trash.click();
+  await expect(page.getByText('Recurso eliminado.')).toBeVisible();
+  await page.goto('/inspiracion');
+  await page.getByLabel('URL de inspiración').fill('https://example.org/ref');
+  await page.getByRole('button', { name: 'Guardar enlace' }).click();
+  await page.getByLabel('Nueva colección').fill('Color');
+  await page.getByRole('button', { name: 'Crear colección' }).click();
+  await page.getByRole('checkbox', { name: 'Color', exact: true }).check();
+  const groups = page.getByRole('combobox', { name: 'Colección', exact: true });
+  await groups.selectOption({ label: 'Color' });
+  await page.getByLabel('Nombre de la colección').fill('Paleta');
+  await page.getByRole('button', { name: 'Renombrar colección' }).click();
+  await expect(groups.locator('option:checked')).toHaveText('Paleta');
+  const link = (await vault()).links[0];
+  expect(link.collectionIds).toHaveLength(1);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Eliminar colección' }).click();
+  await expect(page.getByText('Colección eliminada.')).toBeVisible();
+  expect((await vault()).links[0]).toMatchObject({ id: link.id, collectionIds: [] });
+  await page.goto('/pipeline');
+  await page.getByLabel('Nueva pieza').fill('Piloto');
+  await page.getByRole('button', { name: 'Crear pieza' }).click();
+  await page.getByLabel('Inspiración vinculada').selectOption(link.id);
+  await page.getByLabel('Fecha editorial').fill('2027-01-19');
+  await page.getByRole('button', { name: 'Guardar pieza' }).click();
+  await expect(page.getByText('Pieza guardada.')).toBeVisible();
+  const piece = (await vault()).pipeline[0];
+  await page.goto('/inspiracion');
+  const cardTrash = page.getByRole('article').getByRole('button', { name: 'Eliminar enlace: example.org' });
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await cardTrash.click();
+  await expect(cardTrash).toBeVisible();
+  await page.getByRole('button', { name: 'Carrusel', exact: true }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await cardTrash.click();
+  await expect(page.getByRole('article')).toHaveCount(0);
+  expect((await vault()).pipeline[0]).toMatchObject({ id: piece.id, inspirationId: null });
+  await page.goto('/calendario?fecha=2027-01-19');
+  await page.getByRole('button', { name: 'Piloto', exact: true }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Eliminar pieza' }).click();
+  await expect(page.getByText('Pieza eliminada.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Piloto', exact: true })).toHaveCount(0);
+  expect(await vault()).toMatchObject({ pipeline: [], links: [], collections: [], hooks: [] });
+});
+
 test('previews bajo clic, duplicados, colecciones y carrusel persistente',async({page})=>{
   await page.route('https://i.ytimg.com/**',route=>route.fulfill({path:'public/prints/inspiration.png',contentType:'image/png'}));
   let requested=0;await page.route('https://www.youtube-nocookie.com/**',route=>{requested++;return route.abort();});

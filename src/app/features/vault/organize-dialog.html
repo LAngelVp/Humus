@@ -23,9 +23,9 @@
     </button>
     <button type="button" (click)="choose('rename')"><cv-icon name="rename" />Cambiar nombre</button
     ><button type="button" (click)="choose('move')"><cv-icon name="move" />Mover a carpeta</button>
-    @if(req.item.kind==='folder'){<button type="button" class="danger" (click)="choose('delete')">
-      <cv-icon name="remove" />Eliminar carpeta</button
-    >}}
+    <button type="button" class="danger" (click)="choose('delete')">
+      <cv-icon name="remove" />Eliminar {{req.item.kind==='folder'?'carpeta':'nota'}}</button
+    >}
   </div>
   }@else{
   <form (submit)="$event.preventDefault();confirm()">
@@ -89,13 +89,13 @@
       </div>
     </fieldset>
     } @case('delete'){
-    <p>
+    @if(req.item.kind==='note'){<p>Se eliminará el archivo «{{path()}}». Sus piezas y adjuntos se conservarán. Los enlaces escritos en otras notas no se modificarán.</p>}@else{<p>
       Se eliminarán esta rama y sus {{store.tree().folders.get(path())?.total??0}} notas. Las piezas
       vinculadas se conservarán sin la referencia a las notas eliminadas. No se borrarán adjuntos.
-    </p>
+    </p>}
     } }
     <div class="actions">
-      <button type="button" class="secondary" (click)="close()">Cancelar</button
+      <button type="button" class="secondary" [attr.data-initial]="mode()==='delete'?'':null" (click)="close()">Cancelar</button
       ><button
         type="submit"
         class="primary"

@@ -9,9 +9,10 @@ import {
   VaultSnapshot,
 } from '../../core/models/vault';
 import { MarkdownParserService } from '../../core/services/markdown-parser.service';
-import { relocateNotes } from './folder-operations';
+import { relocateNotes, removeNotes } from './folder-operations';
 
 export type BatchAction =
+  | { kind: 'delete' }
   | { kind: 'move'; folder: string }
   | { kind: 'pin'; value: boolean }
   | { kind: 'tags'; add: boolean; values: readonly string[] }
@@ -27,6 +28,7 @@ export function applyBatch(
     selected = vault.notes.filter((note) => ids.has(note.id));
   if (!ids.size || selected.length !== ids.size)
     throw Error('La selección cambió. Revisa las notas antes de continuar.');
+  if (action.kind === 'delete') return removeNotes(vault, ids);
   if (action.kind === 'move') return relocateNotes(vault, ids, action.folder, parser);
   if (action.kind === 'pin') {
     const old = vault.pinnedNoteIds ?? [],

@@ -17,12 +17,104 @@ export function classify(input:string):LinkPreview|null {
   if(platform==='facebook'&&/^\/[^/]+\/(?:posts|videos)\/[\w-]+\/?$/.test(url.pathname))preview.embed=`https://www.facebook.com/plugins/${url.pathname.includes('/videos/')?'video':'post'}.php?href=${encodeURIComponent(url.href)}`;
   return preview;
 }
-@Injectable({providedIn:'root'})
+@Injectable({ providedIn: 'root' })
 export class CurationService {
-  private readonly sync=inject(VaultSyncService);
-  async add(raw:string){const preview=classify(raw);if(!preview)return null;let id:Id<'link'>|null=null,duplicate=false;
-    const result=await this.sync.edit(v=>{const found=v.links.find(item=>classify(item.url)?.key===preview.key);if(found){id=found.id;duplicate=true;return v;}const time=now();id=uid<'link'>();return {...v,links:[...v.links,{id,createdAt:time,updatedAt:time,url:preview.url,platform:preview.platform,title:preview.domain,adaptationNotes:'',collectionIds:[],favorite:false}]};});return result.ok&&id?{id:id as Id<'link'>,duplicate}:null;}
-  update(id:Id<'link'>,change:Partial<Pick<InspirationLink,'title'|'adaptationNotes'|'favorite'|'collectionIds'>>){return this.sync.edit(v=>({...v,links:v.links.map(item=>item.id===id?{...item,...change,updatedAt:now()}:item)}));}
-  collection(name:string){const title=name.trim();return this.sync.edit(v=>!title||v.collections.some(group=>group.name.toLowerCase()===title.toLowerCase())?v:{...v,collections:[...v.collections,{id:uid<'collection'>(),name:title,createdAt:now(),updatedAt:now()}]});}
-  remove(id:Id<'link'>){return this.sync.edit(v=>({...v,links:v.links.filter(item=>item.id!==id),pipeline:v.pipeline.map(item=>item.inspirationId===id?{...item,inspirationId:null,updatedAt:now()}:item)}));}
+  private readonly sync = inject(VaultSyncService);
+  async add(raw: string) {
+    const preview = classify(raw);
+    if (!preview) return null;
+    let id: Id<'link'> | null = null,
+      duplicate = false;
+    const result = await this.sync.edit((v) => {
+      const found = v.links.find((item) => classify(item.url)?.key === preview.key);
+      if (found) {
+        id = found.id;
+        duplicate = true;
+        return v;
+      }
+      const time = now();
+      id = uid<'link'>();
+      return {
+        ...v,
+        links: [
+          ...v.links,
+          {
+            id,
+            createdAt: time,
+            updatedAt: time,
+            url: preview.url,
+            platform: preview.platform,
+            title: preview.domain,
+            adaptationNotes: '',
+            collectionIds: [],
+            favorite: false,
+          },
+        ],
+      };
+    });
+    return result.ok && id ? { id: id as Id<'link'>, duplicate } : null;
+  }
+  update(
+    id: Id<'link'>,
+    change: Partial<Pick<InspirationLink, 'title' | 'adaptationNotes' | 'favorite' | 'collectionIds'>>,
+  ) {
+    return this.sync.edit((v) => ({
+      ...v,
+      links: v.links.map((item) => (item.id === id ? { ...item, ...change, updatedAt: now() } : item)),
+    }));
+  }
+  collection(name: string) {
+    const title = name.trim();
+    return this.sync.edit((v) =>
+      !title || v.collections.some((group) => group.name.toLowerCase() === title.toLowerCase())
+        ? v
+        : {
+            ...v,
+            collections: [
+              ...v.collections,
+              { id: uid<'collection'>(), name: title, createdAt: now(), updatedAt: now() },
+            ],
+          },
+    );
+  }
+  async renameCollection(id: Id<'collection'>, input: string) {
+    const name = input.trim();
+    if (!name) return false;
+    let found = false;
+    const result = await this.sync.edit((vault) => {
+      if (
+        !vault.collections.some((group) => group.id === id) ||
+        vault.collections.some((group) => group.id !== id && group.name.toLowerCase() === name.toLowerCase())
+      )
+        return vault;
+      found = true;
+      return {
+        ...vault,
+        collections: vault.collections.map((group) =>
+          group.id === id && group.name !== name ? { ...group, name, updatedAt: now() } : group,
+        ),
+      };
+    });
+    return found && result.ok;
+  }
+  removeCollection(id: Id<'collection'>) {
+    return this.sync.edit((vault) => ({
+      ...vault,
+      collections: vault.collections.filter((group) => group.id !== id),
+      links: vault.links.map((link) =>
+        link.collectionIds.includes(id)
+          ? { ...link, collectionIds: link.collectionIds.filter((key) => key !== id), updatedAt: now() }
+          : link,
+      ),
+    }));
+  }
+  remove(id: Id<'link'>) {
+    return this.sync.edit((v) => ({
+      ...v,
+      links: v.links.filter((item) => item.id !== id),
+      pipeline: v.pipeline.map((item) =>
+        item.inspirationId === id ? { ...item, inspirationId: null, updatedAt: now() } : item,
+      ),
+    }));
+  }
 }

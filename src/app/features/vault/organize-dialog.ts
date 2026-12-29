@@ -54,7 +54,7 @@ export class OrganizeDialog {
         rename: 'Cambiar nombre',
         move: 'Mover a carpeta',
         style: 'Identidad de carpeta',
-        delete: 'Eliminar carpeta',
+        delete: this.request()?.item.kind === 'note' ? 'Eliminar nota' : 'Eliminar carpeta',
       })[this.mode()],
   );
   protected readonly destinations = computed(() =>
@@ -131,7 +131,7 @@ export class OrganizeDialog {
         ok = await this.store.customize(path, { icon: this.icon(), color: this.color() }, this.revision);
         break;
       case 'delete':
-        ok = await this.store.remove(path, this.revision);
+        ok = await this.store.remove(req.item, this.revision);
         break;
     }
     if (ok) this.close();

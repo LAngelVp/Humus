@@ -23,6 +23,8 @@ import {
 import { NotesService, templates } from '../../core/services/notes.service';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
 import { PageHead } from '../../shared/ui/feature-page';
+import { IconComponent } from '../../shared/ui/icon';
+import { removeNotes } from './folder-operations';
 import { Reader } from './reader';
 import { DiagramRenderer } from './diagram-renderer';
 import {
@@ -38,9 +40,10 @@ import {
 } from './markdown-insertion';
 import { MarkdownPreview } from './markdown-preview';
 import { MarkdownTools } from './markdown-tools';
+import { VisualEditor, type VisualEdit } from './visual-editor';
 
 @Component({
-  imports: [PageHead, RouterLink, Reader, MarkdownTools, MarkdownPreview],
+  imports: [PageHead, RouterLink, Reader, MarkdownTools, MarkdownPreview, IconComponent, VisualEditor],
   providers: [DiagramRenderer],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './editor.html',
@@ -62,6 +65,7 @@ export class Editor {
   protected readonly message = signal('');
   protected readonly choices = signal<readonly Id<'note'>[]>([]);
   protected readonly mode = computed(() => this.sync.snapshot().config.editorView);
+  protected readonly visual = signal(false);
   protected readonly views = [
     ['editor', 'Editor'],
     ['split', 'Dividido'],
@@ -112,6 +116,20 @@ export class Editor {
   }
   protected inputBody(value: string) {
     this.change('body', textareaEdit(this.body(), value));
+  }
+  protected async toggleVisual() {
+    if (this.mode() === 'editor') {
+      await this.setView('preview');
+      if (this.mode() === 'preview') this.visual.set(true);
+    } else this.visual.update((active) => !active);
+  }
+  protected visualEdit(edit: VisualEdit) {
+    if (this.note()?.id !== edit.owner || edit.before !== this.body()) {
+      this.visual.set(false);
+      this.blockNotice.set('La nota cambió. Vuelve a abrir la escritura visual.');
+      return;
+    }
+    this.change('body', edit.markdown);
   }
   protected shortcut(event: KeyboardEvent) {
     const tool = blockShortcut(event),
@@ -236,6 +254,27 @@ export class Editor {
       this.revision = this.sync.state().revision;
       await this.flush();
     }
+  }
+  protected async remove() {
+    const note = this.note();
+    if (
+      !note ||
+      !window.confirm(
+        `¿Eliminar «${note.path}», incluido su borrador? Se conservarán las piezas y los adjuntos.`,
+      )
+    )
+      return;
+    clearTimeout(this.timer);
+    if (this.saving && !(await this.saving)) return;
+    const vault = this.sync.snapshot();
+    if (!vault.notes.some((item) => item.id === note.id)) return;
+    const result = await this.sync.save(removeNotes(vault, new Set([note.id])), this.revision);
+    if (!result.ok) {
+      this.message.set('No se pudo eliminar la nota. Revisa la versión guardada.');
+      return;
+    }
+    this.dirty.set(false);
+    await this.router.navigate(['/boveda'], { queryParams: { carpeta: parentOf(note.path) } });
   }
   protected async setView(editorView: 'editor' | 'split' | 'preview') {
     if (!(await this.flush())) return;

@@ -146,6 +146,7 @@
             type="button"
             title="Vista Bento"
             aria-label="Vista Bento"
+            [disabled]="store.busy()"
             [attr.aria-pressed]="store.view() === 'bento'"
             (click)="store.preference({ explorerView: 'bento' })"
           >
@@ -154,6 +155,7 @@
             type="button"
             title="Lista compacta"
             aria-label="Lista compacta"
+            [disabled]="store.busy()"
             [attr.aria-pressed]="store.view() === 'list'"
             (click)="store.preference({ explorerView: 'list' })"
           >
@@ -161,7 +163,7 @@
           </button>
         </div>
         <label
-          >Ordenar<select #sort (change)="order(sort.value)">
+          >Ordenar<select #sort [disabled]="store.busy()" (change)="order(sort.value)">
             <option value="modified" [selected]="store.sort() === 'modified'">Modificación</option>
             <option value="title" [selected]="store.sort() === 'title'">Título</option>
             <option value="spoken" [selected]="store.sort() === 'spoken'">Tiempo hablado</option>

@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import MarkdownIt from 'markdown-it';
+import MarkdownIt, { type Env } from 'markdown-it';
 import DOMPurify from 'dompurify';
 import { Id, MarkdownPath, Note, pathKey, validPath, VaultSnapshot } from '../models/vault';
 
@@ -44,6 +44,32 @@ export interface ParsedMarkdown {
   wordCount: number;
   spokenSeconds: number;
 }
+export interface MarkdownBlockRange {
+  from: number;
+  to: number;
+  rich: boolean;
+  html: string;
+}
+const richBlockTokens = new Set([
+  'paragraph',
+  'heading',
+  'blockquote',
+  'bullet_list',
+  'ordered_list',
+  'list_item',
+  'inline',
+]);
+const richInlineTokens = new Set([
+  'text',
+  'strong',
+  'em',
+  's',
+  'code_inline',
+  'link',
+  'hardbreak',
+  'softbreak',
+  'cv_wiki',
+]);
 const mediaExtensions: Record<MediaKind, readonly string[]> = {
   image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'bmp', 'tif', 'tiff', 'heic'],
   audio: ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'opus'],
@@ -295,6 +321,61 @@ export class MarkdownParserService {
   }
   isTableRow(source: string, line: number): boolean {
     return this.md.parse(source, {}).some((token) => token.type === 'tr_open' && token.map?.[0] === line);
+  }
+  blockRanges(source: string): MarkdownBlockRange[] {
+    const env: Env = { inspect: true },
+      tokens = this.md.parse(source, env);
+    const lines = [0];
+    for (const match of source.matchAll(/\r\n|\r|\n/g)) lines.push(match.index! + match[0].length);
+    const roots = tokens.flatMap((token, index) =>
+      token.level === 0 && token.map && token.nesting >= 0 ? [{ index, range: token.map }] : [],
+    );
+    const ranges: MarkdownBlockRange[] = [];
+    let cursor = 0;
+    const contentEnd = (from: number, to: number) => {
+      let end = to;
+      for (let index = to - 1; index >= from; index--) {
+        const char = source[index];
+        if (char === '\r' || char === '\n') end = index;
+        else if (char !== ' ' && char !== '\t') break;
+      }
+      return end;
+    };
+    const gap = (end: number) => {
+      const text = source.slice(cursor, end);
+      if (!text.trim()) return;
+      const leading = text.match(/^(?:[\t ]*(?:\r\n|\r|\n))*/u)![0].length;
+      ranges.push({ from: cursor + leading, to: contentEnd(cursor, end), rich: false, html: '' });
+    };
+    for (const [index, root] of roots.entries()) {
+      const from = lines[root.range[0]],
+        to = contentEnd(from, lines[root.range[1]] ?? source.length),
+        raw = source.slice(from, to);
+      gap(from);
+      const group = tokens.slice(root.index, roots[index + 1]?.index ?? tokens.length);
+      const rich =
+        group.every(
+          (token) =>
+            richBlockTokens.has(token.type.replace(/_(open|close)$/, '')) &&
+            (token.children ?? []).every(
+              (child) =>
+                richInlineTokens.has(child.type.replace(/_(open|close)$/, '')) &&
+                child.attrGet('embed') === null &&
+                !(env.references && child.type === 'link_open'),
+            ),
+        ) && !(env.references && raw.includes(']:'));
+      ranges.push({
+        from,
+        to,
+        rich,
+        html: DOMPurify.sanitize(this.md.renderer.render(group, this.md.options, env), {
+          USE_PROFILES: { html: true },
+        }),
+      });
+      cursor = to;
+    }
+    gap(source.length);
+    return ranges;
   }
   backlinks(noteId: Id<'note'>, vault: VaultSnapshot): Backlink[] {
     const mentions = (text: string, path: MarkdownPath | null) =>

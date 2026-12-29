@@ -25,6 +25,7 @@
         class="note-tool"
         title="Mover selección"
         aria-label="Mover selección"
+        [disabled]="store.busy()"
         (click)="open('move', move)"
       >
         <cv-icon name="move" />
@@ -34,6 +35,7 @@
         class="note-tool"
         title="Fijar selección"
         aria-label="Fijar selección"
+        [disabled]="store.busy()"
         (click)="pin(true)"
       >
         <cv-icon name="pin" />
@@ -43,6 +45,7 @@
         class="note-tool"
         title="Desfijar selección"
         aria-label="Desfijar selección"
+        [disabled]="store.busy()"
         (click)="pin(false)"
       >
         <cv-icon name="unpin" />
@@ -53,6 +56,7 @@
         class="note-tool"
         title="Editar etiquetas de la selección"
         aria-label="Editar etiquetas de la selección"
+        [disabled]="store.busy()"
         (click)="open('tags', tagsButton)"
       >
         <cv-icon name="tags" />
@@ -63,9 +67,21 @@
         class="note-tool"
         title="Cambiar etapa de la selección"
         aria-label="Cambiar etapa de la selección"
+        [disabled]="store.busy()"
         (click)="open('stage', stageButton)"
       >
         <cv-icon name="pipeline" />
+      </button>
+      <button
+        #deleteButton
+        type="button"
+        class="note-tool"
+        title="Eliminar selección"
+        aria-label="Eliminar selección"
+        [disabled]="store.busy()"
+        (click)="open('delete', deleteButton)"
+      >
+        <cv-icon name="remove" />
       </button>
       <button
         type="button"
@@ -151,6 +167,17 @@
     </header>
     <form (submit)="$event.preventDefault(); confirm()">
       @switch (req.mode) {
+        @case ('delete') {
+          <p>
+            Se eliminarán estos archivos. Se conservarán las piezas vinculadas, los adjuntos y el texto de las
+            demás notas.
+          </p>
+          <ul>
+            @for (id of req.ids; track id) {
+              <li>{{ store.rowById().get(id)?.note?.path }}</li>
+            }
+          </ul>
+        }
         @case ('move') {
           <label class="field"
             >Carpeta de destino<select data-initial #dest (change)="folder.set(dest.value)">
@@ -189,13 +216,19 @@
         <p role="alert">{{ store.notice() }}</p>
       }
       <div class="actions">
-        <button class="secondary" type="button" (click)="close()">Cancelar</button
+        <button
+          class="secondary"
+          type="button"
+          [attr.data-initial]="req.mode === 'delete' ? '' : null"
+          (click)="close()"
+        >
+          Cancelar</button
         ><button
           class="primary"
           type="submit"
           [disabled]="store.busy() || (req.mode === 'tags' && !tags().trim())"
         >
-          Aplicar a la selección
+          {{ req.mode === 'delete' ? 'Confirmar eliminación' : 'Aplicar a la selección' }}
         </button>
       </div>
     </form>

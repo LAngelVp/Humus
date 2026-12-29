@@ -275,6 +275,117 @@ test('atajos de Insertar conservan foco, rango y estructuras en Editor y Dividid
   await expect(body).toHaveValue(markdown);
 });
 
+test('escritura visual: formato, lista, tabla editable y archivo Markdown tras recargar', async ({
+  page,
+}, info) => {
+  const body = source(page),
+    table = '| Plano |\n| :--- |\n| Norte |',
+    literal = '````markdown\n```mermaid\n[[Ideas/Luz|Literal]]\n```\n````';
+  const original = [
+    '## Jornada',
+    'Texto inicial',
+    '1. Uno\n2. Dos',
+    table,
+    '[[Ideas/Luz|Faro]]',
+    literal,
+  ].join('\n\n');
+  await body.fill(original);
+  await page.getByRole('button', { name: 'Editor', exact: true }).click();
+  await expect(preview(page)).toHaveCount(0);
+  const disk = () => page.evaluate(() => JSON.parse(localStorage.getItem('crimson-vault:v1')!));
+  const initial = await disk();
+  await page.getByRole('button', { name: 'Escribir en vista previa' }).click();
+  const rich = page.getByRole('textbox', { name: 'Escritura visual de la nota' });
+  await expect(body).toHaveCount(0);
+  await expect(rich.getByRole('heading', { name: 'Jornada' })).toBeVisible();
+  await expect(rich.getByRole('cell', { name: 'Norte' })).toBeVisible();
+  expect((await disk()).snapshot.notes[0]).toEqual(initial.snapshot.notes[0]);
+  await rich.getByText('Texto inicial', { exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Control+b');
+  await page.keyboard.insertText(' Rodaje');
+  await page.keyboard.press('Control+b');
+  await expect(rich.locator('strong')).toHaveText(/Rodaje/);
+  await rich.locator('ol li').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.insertText('Intermedia');
+  await expect(rich.locator('ol li')).toHaveText(['Uno', 'Intermedia', 'Dos']);
+  await page.getByRole('button', { name: 'Añadir párrafo al final' }).click();
+  await page.getByLabel('Estilo del párrafo').selectOption('2');
+  await page.keyboard.insertText('Cierre visual');
+  await expect(rich.getByRole('heading', { name: 'Cierre visual', level: 2 })).toBeVisible();
+  await page.keyboard.press('Control+z');
+  await expect(rich.getByRole('heading', { name: 'Cierre visual' })).toHaveCount(0);
+  await page.keyboard.press('Control+Shift+z');
+  await expect(rich.getByRole('heading', { name: 'Cierre visual' })).toBeVisible();
+  const editTable = rich
+    .locator('.visual-source-block')
+    .filter({ has: page.getByRole('table') })
+    .getByRole('button', { name: 'Editar bloque' });
+  await editTable.click();
+  const modal = page.getByRole('dialog', { name: 'Editar bloque Markdown' });
+  await expect(modal.getByLabel('Fuente del bloque')).toHaveValue(table);
+  await modal.getByLabel('Fuente del bloque').fill('Reemplazo cancelado');
+  await modal.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(rich.getByRole('cell', { name: 'Norte' })).toBeVisible();
+  await editTable.click();
+  await modal.getByLabel('Fuente del bloque').fill(table.replace('Norte', 'Este'));
+  await modal.getByRole('button', { name: 'Aplicar bloque' }).click();
+  await expect(rich.getByRole('cell', { name: 'Este' })).toBeVisible();
+  await page.getByRole('button', { name: 'Guardar nota' }).click();
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('Solo local');
+  const saved = (await disk()).snapshot.notes[0];
+  expect(saved.id).toBe(initial.snapshot.notes[0].id);
+  expect(saved.markdown).toContain('Texto inicial **Rodaje**');
+  expect(saved.markdown).toMatch(/1\. Uno\s+2\. Intermedia\s+3\. Dos/);
+  expect(saved.markdown).toContain(table.replace('Norte', 'Este'));
+  expect(saved.markdown).toContain(literal);
+  expect(saved.markdown).toContain('[[Ideas/Luz|Faro]]');
+  expect(saved.markdown).not.toContain('<strong>');
+  const audit = await new AxeBuilder({ page })
+    .include('cv-visual-editor')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(
+    audit.violations.map((issue) => ({ rule: issue.id, nodes: issue.nodes.map((node) => node.target) })),
+  ).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  await rich.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('editor-visual.png') });
+  await page.reload();
+  await expect(preview(page).getByRole('heading', { name: 'Cierre visual' })).toBeVisible();
+  await page.getByRole('button', { name: 'Editor', exact: true }).click();
+  await expect(body).toHaveValue(saved.markdown);
+});
+
+test('el editor visual no reaplica un bloque abierto contra una revisión externa', async ({ page }) => {
+  const body = source(page);
+  await body.fill('| A |\n|---|\n| Uno |');
+  await page.getByRole('button', { name: 'Guardar nota' }).click();
+  await expect(page.getByRole('main').getByRole('status')).toHaveText('Solo local');
+  await page.getByRole('button', { name: 'Escribir en vista previa' }).click();
+  await page.getByRole('button', { name: 'Editar bloque', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: 'Editar bloque Markdown' });
+  await modal.getByLabel('Fuente del bloque').fill('Borrador del bloque');
+  await page.evaluate(() => {
+    const key = 'crimson-vault:v1',
+      record = JSON.parse(localStorage.getItem(key)!);
+    record.revision++;
+    record.snapshot.notes[0].markdown = 'Nuevo cuerpo de otra pestaña';
+    record.snapshot.notes[0].updatedAt = new Date().toISOString();
+    localStorage.setItem(key, JSON.stringify(record));
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+  });
+  await expect(modal.getByRole('alert')).toContainText('La nota cambió');
+  await expect(modal.getByRole('button', { name: 'Aplicar bloque' })).toBeDisabled();
+  await modal.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(body).toHaveValue('Nuevo cuerpo de otra pestaña');
+  await expect(page.getByRole('textbox', { name: 'Escritura visual de la nota' })).toHaveText(
+    'Nuevo cuerpo de otra pestaña',
+  );
+});
+
 test('una revisión externa no recibe una inserción preparada sobre el cuerpo anterior', async ({ page }) => {
   const body = source(page);
   await body.fill('Borrador original');
@@ -335,6 +446,13 @@ test.describe('motor local disponible sin conexión', () => {
       const written = await source(page).inputValue();
       expect(written).toContain('```mermaid\ntimeline');
       expect(written).not.toContain('<svg');
+      await page.getByRole('button', { name: 'Escribir en vista previa' }).click();
+      const rich = page.getByRole('textbox', { name: 'Escritura visual de la nota' });
+      await expect(rich.locator('.md-diagram img')).toHaveCount(2);
+      await expect(rich).toBeFocused();
+      await page.keyboard.insertText('Escritura visual sin red');
+      await expect(source(page)).toHaveValue(written + '\n\nEscritura visual sin red');
+      await page.getByRole('button', { name: 'Guardar nota' }).click();
       await page.getByRole('link', { name: 'Explorador', exact: true }).click();
       await page.getByRole('button', { name: 'Inspeccionar Sin título', exact: true }).click();
       const panel = page.getByRole('region', { name: 'Inspector de nota' });

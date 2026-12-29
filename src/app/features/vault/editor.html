@@ -14,6 +14,14 @@
       <label>Título<input #nameInput [value]="title()" (input)="change('title', nameInput.value)" /></label
       ><label>Etiquetas<input #tagsInput [value]="tags()" (input)="change('tags', tagsInput.value)" /></label
       ><button class="primary" (click)="flush()">Guardar nota</button
+      ><button
+        type="button"
+        class="icon-btn"
+        title="Eliminar nota"
+        aria-label="Eliminar nota"
+        (click)="remove()"
+      >
+        <cv-icon name="remove" /></button
       ><span role="status">{{ dirty() ? 'Borrador · ' : '' }}{{ sync.label() }}</span>
     </div>
     <div class="workbar">
@@ -22,6 +30,16 @@
           <button [attr.aria-pressed]="mode() === view[0]" (click)="setView(view[0])">{{ view[1] }}</button>
         }
       </div>
+      <button
+        type="button"
+        class="secondary"
+        [attr.aria-pressed]="mode() !== 'editor' && visual()"
+        (click)="toggleVisual()"
+      >
+        <cv-icon [name]="mode() !== 'editor' && visual() ? 'reveal' : 'rename'" [size]="16" />{{
+          mode() !== 'editor' && visual() ? 'Leer vista previa' : 'Escribir en vista previa'
+        }}
+      </button>
       <button class="secondary" (click)="reader().open('zen', $event)">Zen</button
       ><button class="secondary" (click)="reader().open('prompter', $event)">Teleprompter</button
       ><a class="secondary" routerLink="/grafo">Grafo</a>
@@ -47,12 +65,27 @@
         ></textarea>
       }
       @if (mode() !== 'editor') {
-        <article
-          class="preview"
-          aria-label="Vista previa Markdown"
-          (click)="wiki($event)"
-          [cvMarkdownPreview]="parsed().html"
-        ></article>
+        @if (visual()) {
+          @defer (on immediate) {
+            <cv-visual-editor
+              class="preview"
+              [source]="body()"
+              [owner]="current.id"
+              (changed)="visualEdit($event)"
+            />
+          } @loading {
+            <p role="status">Abriendo escritura visual…</p>
+          } @error {
+            <p role="alert">No se pudo abrir la escritura visual. El editor Markdown sigue disponible.</p>
+          }
+        } @else {
+          <article
+            class="preview"
+            aria-label="Vista previa Markdown"
+            (click)="wiki($event)"
+            [cvMarkdownPreview]="parsed().html"
+          ></article>
+        }
       }
     </div>
     @if (blockNotice()) {
@@ -84,8 +117,9 @@
     <ul class="record-list">
       @for (link of backlinks(); track link.origin + link.id) {
         <li>
-          <button (click)="follow(link)">{{ name(link.id) }}</button
-          ><small>{{ link.origin === 'note' ? 'Nota' : 'Pipeline' }}</small>
+          <button (click)="follow(link)">{{ name(link.id) }}</button><small>{{
+            link.origin === 'note' ? 'Nota' : 'Pipeline'
+          }}</small>
         </li>
       } @empty {
         <li>Sin menciones.</li>
