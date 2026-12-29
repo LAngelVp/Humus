@@ -1,6 +1,6 @@
 # Crimson Vault: especificación maestra
 
-**Versión:** 1.0 aprobada · **Estado:** Fases 0 y 1 aprobadas; ejecución continua autorizada hasta Fase 5 · **Idioma de la interfaz:** español.
+**Versión:** 1.1 · **Estado:** Fases 0–5 entregadas; Fase 6 autorizada · **Formato portable:** v1 · **Idioma de la interfaz:** español.
 
 Crimson Vault es un segundo cerebro local para creadores. Su recorrido principal es capturar una idea en Inbox, desarrollarla en Markdown, relacionarla con una referencia y programarla en el calendario editorial. Una nota debe seguir siendo legible y editable en Obsidian aunque Crimson Vault no esté abierto.
 
@@ -16,6 +16,7 @@ Este documento es el único entregable de la Fase 0. El árbol, los tipos y los 
 | 3 | Centro de mando, editor de notas, relaciones, grafo, Zen y teleprompter. |
 | 4 | Inspiración, recursos y flujo editorial con calendario. |
 | 5 | Comandos globales, captura con voz, Pomodoro y validación integral. |
+| 6 | GitHub Cloud Sync directo, con control de versiones por archivo y credenciales aisladas. |
 
 **Regla de avance:** antes de cada fase, presentar alcance, plan técnico breve, servicios afectados y pruebas. Implementar solo la fase autorizada, entregar resultados de pruebas unitarias de sus servicios críticos, evidencia de aceptación y limitaciones, y detenerse. La aprobación de una fase no autoriza las siguientes. Un cambio de contrato o de alcance se propone primero en esta especificación.
 
@@ -153,7 +154,7 @@ interface BackupV1 {
   readonly snapshot: VaultSnapshot;
 }
 
-type SyncCode = 'cancelled' | 'not-ready' | 'unavailable' | 'permission' | 'quota'
+type SyncCode = GitHubCode | 'cancelled' | 'not-ready' | 'unavailable' | 'permission' | 'quota'
   | 'invalid-data' | 'unsupported-version' | 'stale-revision' | 'conflict' | 'io';
 interface SyncIssue { readonly code: SyncCode; readonly path: string | null; }
 interface SyncConflict {
@@ -161,7 +162,7 @@ interface SyncConflict {
   readonly kind: 'changed' | 'removed' | 'identity';
 }
 interface SyncState {
-  readonly backend: 'memory' | 'local' | 'folder';
+  readonly backend: 'memory' | 'local' | 'folder' | 'github';
   readonly phase: 'starting' | 'ready' | 'saving' | 'pending' | 'conflict' | 'error';
   readonly permission: 'unavailable' | 'unlinked' | 'prompt' | 'denied' | 'granted';
   readonly revision: number;
@@ -169,6 +170,7 @@ interface SyncState {
   readonly conflicts: readonly SyncConflict[];
   readonly lastLocalSaveAt: UtcInstant | null;
   readonly lastFolderWriteAt: UtcInstant | null;
+  readonly lastGitHubSyncAt: UtcInstant | null;
   readonly issue: SyncIssue | null;
 }
 ```
@@ -199,6 +201,11 @@ interface VaultSyncService {
   previewFolder(): Promise<SyncResult<Preview>>;
   connectFolder(token: Id<'preview'>, action: 'open' | 'seed-empty'): Promise<SyncResult>;
   disconnectFolder(): Promise<SyncResult>;
+  testGitHub(config: GitHubSyncConfig): Promise<SyncResult<GitHubAccess>>;
+  previewGitHub(config: GitHubSyncConfig): Promise<SyncResult<GitHubPreview>>;
+  connectGitHub(token: Id<'preview'>): Promise<SyncResult>;
+  disconnectGitHub(): Promise<SyncResult>;
+  rememberGitHub(rememberToken: boolean): SyncResult;
   save(next: VaultSnapshot, expectedRevision: number): Promise<SyncResult>;
   refresh(): Promise<SyncResult>;
   flush(): Promise<SyncResult>;
@@ -443,3 +450,53 @@ Los escenarios siguientes son condiciones de aceptación, **no resultados de pru
 | F5.5 | Revisar escritorio 1440×900, móvil 360×800, zoom al 200%, teclado, lector de pantalla y movimiento reducido en ambos temas. | Sin solapamientos ni scroll horizontal de página; foco visible/restaurado, navegación alternativa para Canvas y arrastre, estados anunciados y contrastes AA sobre superficies compuestas. Registrar resultados y excepciones reales, no inferirlos de los tokens. |
 
 **Registro de aprobación:** el responsable aprobó las Fases 0 y 1 y luego sustituyó la pausa entre fases por ejecución continua de Fases 2 a 5. Se mantienen los requisitos funcionales y, antes de publicar cada fase, son obligatorios el build de producción, las unitarias y las E2E en verde. Solo entonces se hace commit y push a la rama actual.
+
+### Fase 6: GitHub Cloud Sync
+
+**Alcance autorizado:** añadir un tercer modo de trabajo sin backend. Carpeta local y GitHub son destinos alternativos, no dos escritores simultáneos. El respaldo local y el formato portable v1 no cambian. Una copia local durable no acredita un commit remoto. La conexión de datos de la app es independiente del repositorio Git del proyecto.
+
+```typescript
+interface GitHubSyncConfig {
+  readonly owner: string;
+  readonly repo: string;
+  readonly branch: string;
+  readonly basePath: string;
+  readonly token: string;
+  readonly rememberToken: boolean;
+}
+type GitHubCode = 'github-config' | 'github-401' | 'github-403' | 'github-404' | 'github-409'
+  | 'github-429' | 'github-offline' | 'github-data' | 'github-policy' | 'github-path' | 'github-io' | 'github-secret';
+interface GitHubAccess {
+  readonly branch: string;
+  readonly protectedBranch: boolean;
+  readonly unborn: boolean;
+  readonly publicRepository?: boolean;
+}
+interface GitHubPreview extends Preview { readonly access: GitHubAccess; readonly destination: string; }
+interface GitHubVaultProvider {
+  testConnection(): Promise<GitHubAccess>;
+  scan(): Promise<{ files: ReadonlyMap<string,string>; versions: ReadonlyMap<string,string>; empty: boolean }>;
+  read(path: string): Promise<string | null>;
+  write(path: string, value: string | null, expectedSha: string | null): Promise<string | void>;
+}
+```
+
+**Contrato.** `GitHubVaultProvider` implementa el puerto de archivos usado por `VaultSyncService`: inventario recursivo con contenido y SHA por ruta, lectura, escritura y eliminación condicionales. `VaultSyncService` conserva la propiedad de la previsualización, la revisión local, la cola serial, la confirmación, la conciliación y las elecciones de conflicto. El diario interno asocia los SHA y los pendientes al vault y al destino exacto (owner/repo/rama/base); nunca se reproducen sobre otro destino. Se amplía `SyncState.backend` con `github`. El botón **Sincronizar ahora** incorpora cambios remotos y reintenta pendientes; en red caída se sigue editando localmente. Recargar reanuda únicamente una vinculación confirmada y coincidente. Desconectar retira la credencial y conserva archivos e instantánea; si hay pendientes requiere confirmación.
+
+**Transporte y permisos.** `fetch` solo a `https://api.github.com`, sin redirecciones ni caché de respuestas autenticadas. Headers `Authorization: Bearer <token>`, `Accept: application/vnd.github+json` y `X-GitHub-Api-Version: 2022-11-28`. Validar y codificar los segmentos de ruta. **Probar conexión** lee metadatos del repo, resuelve rama vacía con `default_branch`, confirma la rama y prueba la autorización de escritura con el endpoint oficial de merge de la rama **consigo misma** (respuesta esperada: 204, ya incorporada); no crea notas, commits de prueba ni configura un destino. No deducir permisos efectivos de Contents solo de `permissions.push`. Una política de rama protegida puede vetar un cambio real aunque la prueba sin cambios pase; advertirlo. Un repositorio sin ningún commit no tiene rama comprobable: identificarlo explícitamente, solo inicializar su rama predeterminada tras confirmación y no anunciar escritura verificada antes del primer PUT exitoso.
+
+**Formato y límites.** Leer árboles Git de una revisión coherente y blobs UTF-8/Base64; un listado truncado nunca significa «archivo eliminado». Solo `.md` regulares y `hub-config.json` bajo `basePath` (vacío = raíz). Omitir ocultos, enlaces simbólicos, submódulos y adjuntos. Conservar el README de bienvenida del repositorio, salvo que el catálogo lo declare como nota. Si solo existe ese README, sembrar desde la bóveda local al confirmar. Git no versiona directorios vacíos: las carpetas lógicas se materializan al guardar su primera nota. Crear con PUT sin SHA; actualizar y eliminar con PUT/DELETE y el SHA observado, siempre en la rama elegida. No inferir rutas absolutas desde respuestas de GitHub. Notas antes de catálogo; el diario permite recuperar commits parciales.
+
+**Errores y conflictos.** 401: credencial inválida o caducada; 403: permisos, reglas o límite de API; 404: repo/rama inaccesible o inexistente, sin tratarlo como una bóveda vacía; fallo de transporte: sin conexión; 409 o SHA divergente al escribir: conservar ambas versiones y detener esa escritura. Mostrar ruta y acciones «Usar GitHub» / «Conservar local». Confirmar la elección contra una lectura nueva: si el SHA volvió a cambiar, pedir otra decisión. Incorporar cambios solo remotos sin enviar escrituras innecesarias. Un error de credenciales, política o red nunca elimina la copia local ni desencadena un reemplazo a ciegas.
+
+**Credenciales y UI.** En Configuración: usuario/organización, repositorio, rama (`main` editable), carpeta base, PAT fine-grained en campo contraseña con mostrar/ocultar y «Recordar en este navegador» activado inicialmente. Recomendar un único repo y permiso Contents de lectura/escritura. Una vinculación confirmada guarda la configuración en una clave exclusiva de `localStorage` si se recuerda, o exclusivamente en `sessionStorage` si no; al cambiar de modalidad retirar la copia anterior. Web Storage no es un almacén cifrado: no recordar en un dispositivo compartido. El PAT solo se usa como credencial del cliente REST: no forma parte del snapshot, diario, catálogo, Markdown, URL, logs, errores, caché offline ni respaldos. La cápsula identifica GitHub Cloud y distingue conectado, sincronizando, pendiente/sin conexión, error y conflicto. En la primera conexión se muestran destino y recuentos y se ofrece exportar antes de confirmar inicialización o reemplazo.
+
+La configuración confirmada usa la clave `crimson-vault:github:v1` en un único storage. El diario local guarda una huella del destino normalizado, no sus campos en claro, y los SHA confirmados. Al aceptar la eliminación externa del catálogo en un conflicto, se desconecta GitHub conservando la copia local: no se recrea el catálogo sin una nueva confirmación. Restaurar un respaldo no restaura la vinculación ni una credencial. La API puede aplicar reglas en la rama o devolver 429 al escribir; se muestra el error sin cambiar de rama ni forzar una escritura.
+
+| ID | Acción de prueba | Resultado exigido |
+| --- | --- | --- |
+| F6.1 | Probar rama explícita y autodetección; simular éxito, PAT insuficiente, 401, 403, 404 y repositorio sin commits. | La prueba valida acceso sin cambiar bóveda ni archivos; informa qué se verificó y qué depende de la primera escritura o de reglas de rama. |
+| F6.2 | Sembrar un repo con solo README o una base vacía, guardar, actualizar, releer y eliminar Markdown anidado con tildes, eñes, símbolos y emojis. | UTF-8 idéntico, SHA correcto en PUT/DELETE, README y archivos externos intactos, catálogo sin cuerpos duplicados. |
+| F6.3 | Intercalar edición local y remota, incluido 409 durante PUT y otro cambio después de mostrar el conflicto; desconectar la red y reintentar. | No hay sobreescritura silenciosa. Se ve el conflicto en la cápsula y el panel; la elección se revalida. La copia local y los pendientes sobreviven a la recarga. |
+| F6.4 | Probar recordar/sesión, recarga, cambio de destino, desconexión e importación; inspeccionar payloads y todos los formatos portables con un centinela sintético. | Solo el storage elegido conserva la configuración; ningún contenido/backup contiene el token. Cambiar de backend o restaurar no escribe accidentalmente sobre el anterior. Siguen verdes las pruebas de carpeta/local. |
+| F6.5 | Recorrer formulario, prueba de conexión, previsualización/confirmación, guardado de nota, recarga y resolución frente a `page.route('https://api.github.com/**')`. | E2E sin credenciales ni API reales, control del estado visible y contenido remoto simulado. Build, unitarias y E2E completos en verde antes de commit/push; 4317 permanece disponible. |

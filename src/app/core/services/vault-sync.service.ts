@@ -2,24 +2,29 @@ import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
 import { z } from 'zod';
 import { fromFiles, IdentityConflict, writeNote } from '../adapters/markdown-file';
 import { FolderScan, LOCAL_KEY, VAULT_IO, VaultFolder } from '../adapters/vault-io';
+import { GITHUB_FETCH, GitHubVaultProvider } from '../adapters/github-vault-provider';
+import { GITHUB_KEY, GitHubConnectionStore } from '../adapters/github-connection-store';
+import { destinationKey, gitSha, GitHubAccess, GitHubCode, GitHubFault, GitHubSyncConfig } from '../models/github-sync';
 import { backupSchema, catalogPath, diskOf, emptyVault, Id, now, snapshotSchema, uid, validPath, VaultSnapshot } from '../models/vault';
 
-export type SyncCode = 'cancelled'|'not-ready'|'unavailable'|'permission'|'quota'|'invalid-data'|'unsupported-version'|'stale-revision'|'conflict'|'io';
+export type SyncCode = GitHubCode|'cancelled'|'not-ready'|'unavailable'|'permission'|'quota'|'invalid-data'|'unsupported-version'|'stale-revision'|'conflict'|'io';
 export interface SyncIssue { readonly code: SyncCode; readonly path: string | null; }
 export interface SyncConflict { readonly id: Id<'conflict'>; readonly path: string; readonly kind: 'changed'|'removed'|'identity'; }
-export interface SyncState { readonly backend:'memory'|'local'|'folder'; readonly phase:'starting'|'ready'|'saving'|'pending'|'conflict'|'error'; readonly permission:'unavailable'|'unlinked'|'prompt'|'denied'|'granted'; readonly revision:number; readonly pendingPaths:readonly string[]; readonly conflicts:readonly SyncConflict[]; readonly lastLocalSaveAt:string|null; readonly lastFolderWriteAt:string|null; readonly issue:SyncIssue|null; }
+export interface SyncState { readonly backend:'memory'|'local'|'folder'|'github'; readonly phase:'starting'|'ready'|'saving'|'pending'|'conflict'|'error'; readonly permission:'unavailable'|'unlinked'|'prompt'|'denied'|'granted'; readonly revision:number; readonly pendingPaths:readonly string[]; readonly conflicts:readonly SyncConflict[]; readonly lastLocalSaveAt:string|null; readonly lastFolderWriteAt:string|null; readonly lastGitHubSyncAt:string|null; readonly issue:SyncIssue|null; }
 export type SyncResult<Value = void> = {readonly ok:true;readonly value:Value} | {readonly ok:false;readonly error:SyncIssue};
 export interface Preview { readonly token:Id<'preview'>;readonly kind:'empty-folder'|'markdown-folder'|'vault-folder'|'backup';readonly counts:Readonly<Record<'notes'|'links'|'hooks'|'pipeline'|'collections',number>>; }
+export interface GitHubPreview extends Preview { readonly access:GitHubAccess; readonly destination:string; }
 const success = <Value>(value: Value): SyncResult<Value> => ({ok:true,value});
 const fail = (code:SyncCode,path:string|null=null): {ok:false;error:SyncIssue} => ({ok:false,error:{code,path}});
 const same = (left:unknown,right:unknown) => JSON.stringify(left) === JSON.stringify(right);
 const validFile = z.string().refine((value): boolean => value === catalogPath || validPath(value));
-const journalSchema = z.strictObject({ owner:z.uuid().nullable(), base:z.record(validFile,z.string().regex(/^[a-f0-9]{64}$/)), pending:z.array(validFile) });
+const journalSchema = z.strictObject({ owner:z.uuid().nullable(), base:z.record(validFile,z.string().regex(/^[a-f0-9]{64}$/)), pending:z.array(validFile), github:z.strictObject({ target:z.string(), shas:z.record(validFile,gitSha), blocked:z.array(validFile) }).optional() });
 const envelope = z.strictObject({ revision:z.int().nonnegative(),snapshot:snapshotSchema,journal:journalSchema });
 type Journal = z.infer<typeof journalSchema>;
 const blank = ():Journal => ({owner:null,base:{},pending:[]});
 type Ticket = { rev:number; snapshot:VaultSnapshot; info:Preview; folder?:VaultFolder; scan?:FolderScan; };
 function codeOf(error:unknown): SyncCode {
+  if (error instanceof GitHubFault) return error.code;
   if (error instanceof IdentityConflict) return 'conflict';
   const name = typeof error==='object' && error!==null && 'name' in error ? String(error.name) : '', message = error instanceof Error ? error.message : '';
   if (name === 'AbortError') return 'cancelled'; if (name === 'QuotaExceededError') return 'quota';
@@ -41,20 +46,37 @@ const fileValue = (vault:VaultSnapshot,path:string) => {
 @Injectable({providedIn:'root'})
 export class VaultSyncService {
   private readonly io = inject(VAULT_IO);
+  private readonly githubFetch = inject(GITHUB_FETCH);
+  private readonly credentials = inject(GitHubConnectionStore);
   private readonly data = signal<VaultSnapshot>(emptyVault());
   readonly snapshot = this.data.asReadonly();
-  private readonly status = signal<SyncState>({backend:'memory',phase:'starting',permission:this.io.pick?'unlinked':'unavailable',revision:0,pendingPaths:[],conflicts:[],lastLocalSaveAt:null,lastFolderWriteAt:null,issue:null});
+  private readonly status = signal<SyncState>({backend:'memory',phase:'starting',permission:this.io.pick?'unlinked':'unavailable',revision:0,pendingPaths:[],conflicts:[],lastLocalSaveAt:null,lastFolderWriteAt:null,lastGitHubSyncAt:null,issue:null});
   readonly state = this.status.asReadonly();
-  readonly label = computed(() => { const s=this.state(); return s.phase==='conflict'?'Conflicto':s.phase==='error'?'No guardado':s.phase==='saving'?'Guardando':s.pendingPaths.length?'Pendiente de carpeta':s.backend==='folder'?'Guardado en carpeta':'Solo local'; });
+  readonly label = computed(() => {
+    const state=this.state();
+    if(state.backend==='github') {
+      const code=state.issue?.code;
+      const description=state.phase==='saving'?'sincronizando':state.phase==='conflict'||code==='github-409'?'conflicto 409':code==='github-offline'?'sin conexión':
+        code==='github-401'?'401 · token inválido':code==='github-403'?'403 · sin permiso o límite':code==='github-404'?'404 · destino inaccesible':
+        code==='github-429'?'429 · límite de API':state.phase==='error'?'error':code==='quota'&&state.phase==='ready'?'conectado · sin respaldo local':code||state.pendingPaths.length?'pendiente':'conectado';
+      return 'GitHub Cloud · '+description;
+    }
+    return state.phase==='conflict'?'Conflicto':state.phase==='error'?'No guardado':state.phase==='saving'?'Guardando':state.pendingPaths.length?(this.journal.github?'Solo local · pendiente de GitHub':'Pendiente de carpeta'):state.backend==='folder'?'Guardado en carpeta':'Solo local';
+  });
   private journal = blank(); private folder?:VaultFolder; private ticket?:Ticket;
   private seen = new Map<string,string|null>(); private stamp:number|null=null; private storedVault:string|null=null;
+  private seenVersions = new Map<string,string|null>();
+  private get cloud() {return this.folder instanceof GitHubVaultProvider?this.folder:undefined;}
+  private get backend():SyncState['backend'] {return this.cloud?'github':this.folder?'folder':this.stamp===null?'memory':'local';}
   private chain:Promise<unknown>=Promise.resolve(); private queued=0; private initialized=false; private corrupt=false;
   private unsaved=false;
   constructor() {
     void this.initialize();
-    const focus=()=>{void this.refresh();}, storage=(event:StorageEvent)=>{if(event.key===LOCAL_KEY)void this.refresh();};
+    const focus=()=>{void this.refresh();}, storage=(event:StorageEvent)=>{if(event.key===LOCAL_KEY||event.key===GITHUB_KEY)void this.refresh();};
+    const online=()=>{if(this.cloud)void this.refresh();},offline=()=>{if(this.cloud)this.problem(new GitHubFault('github-offline'));};
     window.addEventListener('focus',focus); window.addEventListener('storage',storage);
-    inject(DestroyRef).onDestroy(()=>{window.removeEventListener('focus',focus);window.removeEventListener('storage',storage);});
+    window.addEventListener('online',online);window.addEventListener('offline',offline);
+    inject(DestroyRef).onDestroy(()=>{window.removeEventListener('focus',focus);window.removeEventListener('storage',storage);window.removeEventListener('online',online);window.removeEventListener('offline',offline);});
   }
   private patch(change:Partial<SyncState>):void { this.status.update(previous=>({...previous,...change,pendingPaths:[...this.journal.pending]})); }
   private queue<Value>(work:()=>Promise<SyncResult<Value>>):Promise<SyncResult<Value>> {
@@ -69,13 +91,28 @@ export class VaultSyncService {
   }
   async initialize():Promise<SyncResult> {
     if(this.initialized)return success(undefined);this.initialized=true;
-    try { const raw=this.io.get();if(raw!==null)this.load(raw);else this.persist();this.patch({backend:'local',phase:this.journal.pending.length?'pending':'ready'});return success(undefined); }
+    try { const raw=this.io.get();if(raw!==null)this.load(raw);else this.persist();this.patch({backend:'local',phase:this.journal.pending.length?'pending':'ready'}); }
     catch(error){this.corrupt=codeOf(error)==='invalid-data';return this.problem(error);}
+    try {if(this.journal.github && this.restoreGitHub()){this.patch({backend:'github',phase:'saving'});return this.refresh();}return success(undefined);}catch(error){return this.problem(error);}
+  }
+  private restoreGitHub(): boolean {
+    const record=this.credentials.read(),github=this.journal.github;
+    if(!record || !github || this.journal.owner!==record.vaultId || this.snapshot().vaultId!==record.vaultId)return false;
+    this.folder=new GitHubVaultProvider(record.config,this.githubFetch);return true;
+  }
+  githubSettings(): GitHubSyncConfig | null { return this.cloud?.config ?? null; }
+  rememberGitHub(rememberToken:boolean):SyncResult {
+    const provider=this.cloud;if(!provider)return fail('not-ready');
+    try{const config={...provider.config,rememberToken};this.credentials.save(config,this.snapshot().vaultId);provider.setRetention(rememberToken);return success(undefined);}catch(error){return fail(codeOf(error));}
+  }
+  private async assertCloudTarget():Promise<void> {
+    const cloud=this.cloud;if(!cloud)return; const record=this.credentials.read();
+    if(!record || record.vaultId!==this.snapshot().vaultId || destinationKey(record.config)!==cloud.target || this.journal.github?.target!==await digest(cloud.target))throw Error('stale-revision');
   }
   private load(raw:string):void {
     const record=envelope.parse(JSON.parse(raw));if(record.journal.owner && record.journal.owner!==record.snapshot.vaultId)throw Error('invalid-data');
     this.journal=record.journal;this.data.set(record.snapshot);this.stamp=record.revision;this.storedVault=record.snapshot.vaultId;this.unsaved=false;
-    this.patch({revision:record.revision,backend:this.folder?'folder':'local',phase:this.journal.pending.length?'pending':'ready',issue:null});
+    this.patch({revision:record.revision,backend:this.backend,phase:this.journal.pending.length?'pending':'ready',issue:null});
   }
   private assertCurrent():void {
     if(this.corrupt)throw Error('invalid-data');const raw=this.io.get();
@@ -90,6 +127,7 @@ export class VaultSyncService {
   private submit(work:()=>Promise<SyncResult>) {return this.folder||this.queued?this.queue(work):work().catch(error=>this.problem(error));}
   private async apply(next:VaultSnapshot,revision:number):Promise<SyncResult> {
     if(revision!==this.state().revision || next.vaultId!==this.snapshot().vaultId)return fail('stale-revision');
+    if(this.cloud?.containsCredential(JSON.stringify(next)))return this.problem(new GitHubFault('github-secret'));
     try {this.assertCurrent();}catch(error){if(!['quota','permission'].includes(codeOf(error)))return this.problem(error);}
     const vault=snapshotSchema.parse(next),old=this.snapshot(),changed=!same(old,vault);if(!changed&&!this.unsaved&&this.state().backend!=='memory')return success(undefined);
     if(this.journal.owner===vault.vaultId){
@@ -107,30 +145,67 @@ export class VaultSyncService {
     const info:Preview={kind,token:uid<'preview'>(),counts:{notes:vault.notes.length,links:vault.links.length,hooks:vault.hooks.length,pipeline:vault.pipeline.length,collections:vault.collections.length}};
     this.ticket={snapshot:vault,rev,folder,scan,info};return success(info);
   }
-  cancelPreview():void {this.ticket=undefined;}
-  private take(token:Id<'preview'>,backup:boolean):Ticket|null {const ticket=this.ticket;if(!ticket||ticket.info.token!==token)return null;this.ticket=undefined;return ticket.rev===this.state().revision && (ticket.info.kind==='backup')===backup?ticket:null;}
+  cancelPreview(token?:Id<'preview'>):void {if(!token||this.ticket?.info.token===token)this.ticket=undefined;}
+  private take(token:Id<'preview'>,kind:'backup'|'folder'|'github'):Ticket|null {const ticket=this.ticket;if(!ticket||ticket.info.token!==token)return null;this.ticket=undefined;const actual=ticket.info.kind==='backup'?'backup':ticket.folder instanceof GitHubVaultProvider?'github':'folder';return ticket.rev===this.state().revision && actual===kind?ticket:null;}
+  private async owns(folder:VaultFolder,scan:FolderScan):Promise<boolean> {
+    const key=folder instanceof GitHubVaultProvider?await digest(folder.target):undefined;
+    if(key!==this.journal.github?.target || this.journal.owner!==this.snapshot().vaultId)return false;
+    const raw=scan.files.get(catalogPath);return raw!==undefined?JSON.parse(raw).vaultId===this.journal.owner:!!key;
+  }
+  private async previewSource(folder:VaultFolder,scan:FolderScan,revision:number):Promise<SyncResult<Preview>> {
+    const raw=scan.files.get(catalogPath);if(raw!==undefined && JSON.parse(raw).schemaVersion!==1)return fail('unsupported-version',catalogPath);
+    const vault=scan.empty||await this.owns(folder,scan)?this.snapshot():fromFiles(scan.files,emptyVault());
+    if(folder instanceof GitHubVaultProvider && folder.containsCredential(JSON.stringify(vault)))return fail('github-secret');
+    return this.preview(vault,scan.empty?'empty-folder':raw!==undefined?'vault-folder':'markdown-folder',revision,folder,scan);
+  }
+  async testGitHub(config:GitHubSyncConfig):Promise<SyncResult<GitHubAccess>> {
+    try{return success(await new GitHubVaultProvider(config,this.githubFetch).testConnection());}catch(error){return fail(codeOf(error));}
+  }
+  async previewGitHub(config:GitHubSyncConfig):Promise<SyncResult<GitHubPreview>> {
+    const rev=this.state().revision;this.ticket=undefined;
+    try{const provider=new GitHubVaultProvider(config,this.githubFetch),access=await provider.testConnection();
+      const preview=await this.previewSource(provider,await provider.scan(),rev);if(!preview.ok)return preview;
+      const {owner,repo,branch,basePath}=provider.config;return success({...preview.value,access,destination:`${owner}/${repo} · ${branch} · ${basePath||'raíz'}`});
+    }catch(error){return fail(codeOf(error));}
+  }
   async previewFolder():Promise<SyncResult<Preview>> {
     if(!this.io.pick)return fail('unavailable');this.ticket=undefined;const rev=this.state().revision;
-    try{const folder=await this.io.pick(),scan=await folder.scan();const raw=scan.files.get(catalogPath);
-      if(raw && JSON.parse(raw).schemaVersion!==1)return fail('unsupported-version',catalogPath);
-      const own=raw && JSON.parse(raw).vaultId===this.journal.owner;
-      const vault=scan.empty?this.snapshot():own?this.snapshot():fromFiles(scan.files,emptyVault());
-      return this.preview(vault,scan.empty?'empty-folder':raw?'vault-folder':'markdown-folder',rev,folder,scan);
-    }catch(error){return this.problem(error);}
+    try{const folder=await this.io.pick();return await this.previewSource(folder,await folder.scan(),rev);}catch(error){return this.problem(error);}
   }
-  connectFolder(token:Id<'preview'>,action:'open'|'seed-empty'):Promise<SyncResult>{return this.queue(async()=>{
-    const ticket=this.take(token,false);if(!ticket?.folder||!ticket.scan)return fail('stale-revision');this.assertCurrent();
-    const scan=await ticket.folder.scan();if(scan.empty!==ticket.scan.empty||scan.files.size!==ticket.scan.files.size||[...scan.files].some(([key,value])=>ticket.scan!.files.get(key)!==value))return fail('stale-revision');
-    if((action==='seed-empty')!==scan.empty)return fail('invalid-data');
-    const vault=ticket.snapshot,owned=!scan.empty && !!scan.files.get(catalogPath) && JSON.parse(scan.files.get(catalogPath)!).vaultId===this.journal.owner;
+  connectFolder(token:Id<'preview'>,action:'open'|'seed-empty'):Promise<SyncResult>{return this.queue(()=>this.connect(this.take(token,'folder'),action));}
+  connectGitHub(token:Id<'preview'>):Promise<SyncResult>{return this.queue(()=>this.connect(this.take(token,'github')));}
+  private async connect(ticket:Ticket|null,action?:'open'|'seed-empty'):Promise<SyncResult>{
+    if(!ticket?.folder||!ticket.scan)return fail('stale-revision');this.assertCurrent();
+    const source=ticket.folder,cloud=source instanceof GitHubVaultProvider?source:undefined,scan=await source.scan();
+    if(scan.empty!==ticket.scan.empty||scan.files.size!==ticket.scan.files.size||[...scan.files].some(([key,value])=>ticket.scan!.files.get(key)!==value || ticket.scan!.versions?.get(key)!==scan.versions?.get(key)))return fail('stale-revision');
+    if(action && (action==='seed-empty')!==scan.empty)return fail('invalid-data');
+    const vault=ticket.snapshot,owned=await this.owns(source,scan);let journal=this.journal;
     if(!owned){const base:Record<string,string>={};for(const [path,value]of scan.files)base[path]=(await digest(value))!;
-      const journal={owner:vault.vaultId,base,pending:scan.empty?[...vault.notes.map(note=>note.path),catalogPath]:scan.files.has(catalogPath)?[]:[catalogPath]};
-      const rev=this.state().revision+1;this.persist(vault,rev,journal);this.journal=journal;this.data.set(vault);this.patch({revision:rev});}
-    this.folder=ticket.folder;this.patch({backend:'folder',permission:'granted',conflicts:[],issue:null});
+      journal={owner:vault.vaultId,base,pending:scan.empty?[...vault.notes.map(note=>note.path),catalogPath]:scan.files.has(catalogPath)?[]:[catalogPath],
+        ...(cloud?{github:{target:(await digest(cloud.target))!,shas:Object.fromEntries(scan.versions??[]),blocked:[]}}:{})};}
+    this.assertCurrent(); const rev=this.state().revision+1;
+    if(cloud){
+      const previous=this.credentials.read();
+      try{this.credentials.save(cloud.config,vault.vaultId);this.persist(vault,rev,journal);}
+      catch(error){
+        if(previous){const rememberToken=previous.config.rememberToken&&cloud.config.rememberToken;
+          this.credentials.save({...previous.config,rememberToken},previous.vaultId);this.cloud?.setRetention(rememberToken);}
+        else this.credentials.clear();
+        throw error;
+      }
+    }else this.persist(vault,rev,journal);
+    if(!cloud && this.journal.github)this.credentials.clear();
+    this.journal=journal;this.data.set(vault);this.folder=source;
+    this.patch({revision:rev,backend:this.backend,permission:cloud?(this.io.pick?'unlinked':'unavailable'):'granted',conflicts:[],issue:null});
     await this.folder.roots();return this.reconcile();
-  });}
-  disconnectFolder():Promise<SyncResult>{return this.queue(async()=>{this.folder=undefined;this.seen.clear();this.patch({backend:this.stamp===null?'memory':'local',permission:this.io.pick?'unlinked':'unavailable',phase:this.journal.pending.length?'pending':'ready',conflicts:[],issue:null});return success(undefined);});}
-  exportBackup():SyncResult<Blob>{return success(new Blob([JSON.stringify({format:'crimson-vault',exportedAt:now(),snapshot:this.snapshot()},null,2)],{type:'application/json'}));}
+  }
+  disconnectGitHub():Promise<SyncResult>{return this.queue(async()=>this.detachGitHub());}
+  private detachGitHub():SyncResult{
+    if(!this.cloud)return fail('not-ready');this.assertCurrent();this.credentials.clear();this.folder=undefined;this.ticket=undefined;this.seen.clear();this.seenVersions.clear();
+    this.journal=blank();const rev=this.state().revision+1;this.patch({revision:rev,backend:this.backend,conflicts:[],issue:null,phase:'ready',lastGitHubSyncAt:null});this.persist();return success(undefined);
+  }
+  disconnectFolder():Promise<SyncResult>{return this.queue(async()=>{if(this.cloud)return fail('not-ready');this.folder=undefined;this.seen.clear();this.patch({backend:this.stamp===null?'memory':'local',permission:this.io.pick?'unlinked':'unavailable',phase:this.journal.pending.length?'pending':'ready',conflicts:[],issue:null});return success(undefined);});}
+  exportBackup():SyncResult<Blob>{const json=JSON.stringify({format:'crimson-vault',exportedAt:now(),snapshot:this.snapshot()},null,2);return this.cloud?.containsCredential(json)?fail('github-secret'):success(new Blob([json],{type:'application/json'}));}
   async previewImport(file:Blob):Promise<SyncResult<Preview>> {
     this.ticket=undefined;const rev=this.state().revision;
     try{const raw=JSON.parse(await file.text());if(raw?.snapshot?.schemaVersion!==undefined&&raw.snapshot.schemaVersion!==1)return fail('unsupported-version');
@@ -138,37 +213,59 @@ export class VaultSyncService {
     }catch(error){return fail(codeOf(error));}
   }
   confirmImport(token:Id<'preview'>):Promise<SyncResult>{return this.queue(async()=>{
-    const ticket=this.take(token,true);if(!ticket)return fail('stale-revision');if(!this.corrupt)this.assertCurrent();
-    const rev=this.state().revision+1,journal=blank();this.persist(ticket.snapshot,rev,journal);this.journal=journal;this.folder=undefined;this.corrupt=false;
-    this.data.set(ticket.snapshot);this.patch({revision:rev,backend:'local',phase:'ready',permission:this.io.pick?'unlinked':'unavailable',issue:null,conflicts:[],lastFolderWriteAt:null});return success(undefined);
+    const ticket=this.take(token,'backup');if(!ticket)return fail('stale-revision');if(!this.corrupt)this.assertCurrent();
+    if(this.cloud?.containsCredential(JSON.stringify(ticket.snapshot)))return fail('github-secret');
+    const rev=this.state().revision+1,journal=blank();this.persist(ticket.snapshot,rev,journal);if(this.journal.github)this.credentials.clear();this.journal=journal;this.folder=undefined;this.corrupt=false;
+    this.data.set(ticket.snapshot);this.patch({revision:rev,backend:'local',phase:'ready',permission:this.io.pick?'unlinked':'unavailable',issue:null,conflicts:[],lastFolderWriteAt:null,lastGitHubSyncAt:null});return success(undefined);
   });}
   refresh():Promise<SyncResult>{return this.queue(async()=>{
     const raw=this.io.get();if(raw && (JSON.parse(raw).revision!==this.stamp || JSON.parse(raw).snapshot.vaultId!==this.storedVault)){
       if(this.unsaved)return fail('stale-revision');
-      if(JSON.parse(raw).snapshot.vaultId!==this.snapshot().vaultId)this.folder=undefined;this.load(raw);
-    }return this.folder?this.reconcile():success(undefined);
+      const stored=JSON.parse(raw);if(stored.snapshot.vaultId!==this.snapshot().vaultId || stored.journal?.github?.target!==this.journal.github?.target)this.folder=undefined;this.load(raw);
+      if(!this.folder && this.journal.github && this.restoreGitHub())this.patch({backend:'github'});
+    }
+    if(this.cloud){const record=this.credentials.read();
+      if(!record || record.vaultId!==this.snapshot().vaultId || destinationKey(record.config)!==this.cloud.target || this.journal.github?.target!==await digest(this.cloud.target)){
+        this.folder=undefined;this.seen.clear();this.seenVersions.clear();this.patch({backend:this.backend,phase:this.journal.pending.length?'pending':'ready',conflicts:[],issue:null});
+      }else if(record.config.token!==this.cloud.config.token||record.config.rememberToken!==this.cloud.config.rememberToken)this.folder=new GitHubVaultProvider(record.config,this.githubFetch);
+    }
+    return this.folder?this.reconcile():success(undefined);
   });}
   flush():Promise<SyncResult>{return this.queue(async()=>this.folder?this.reconcile():this.journal.pending.length?fail('unavailable'):success(undefined));}
   resolveConflict(id:Id<'conflict'>,choice:'use-folder'|'keep-local'):Promise<SyncResult>{return this.queue(async()=>{
     const conflict=this.state().conflicts.find(item=>item.id===id);
     if(!conflict||conflict.kind==='identity'||!this.folder)return fail('conflict');this.assertCurrent();
-    const remote=await this.folder.read(conflict.path);if(remote!==this.seen.get(conflict.path))return this.reconcile();
+    await this.assertCloudTarget();const scan=this.cloud?await this.cloud.scan():undefined;
+    const remote=scan?scan.files.get(conflict.path)??null:await this.folder.read(conflict.path);const version=scan?.versions?.get(conflict.path)??null;
+    if(remote!==this.seen.get(conflict.path)||(scan&&version!==this.seenVersions.get(conflict.path)))return this.reconcile();
+    if(this.cloud && conflict.path===catalogPath && choice==='use-folder' && remote===null)return this.detachGitHub();
+    if(this.journal.github){const cloud=this.journal.github;if(version)cloud.shas[conflict.path]=version;else delete cloud.shas[conflict.path];cloud.blocked=cloud.blocked.filter(path=>path!==conflict.path);}
     const hash=await digest(remote);if(hash)this.journal.base[conflict.path]=hash;else delete this.journal.base[conflict.path];
     if(choice==='use-folder')this.journal.pending=this.journal.pending.filter(path=>path!==conflict.path);
     this.persist();return this.reconcile();
   });}
+  conflictContents(path:string){const safe=(text:string|null)=>text&&this.cloud?.containsCredential(text)?'Contenido oculto: incluye la credencial activa.':text;return {local:safe(fileValue(this.snapshot(),path)),remote:safe(this.seen.get(path)??null)};}
   private async reconcile():Promise<SyncResult>{
-    const folder=this.folder;if(!folder)return fail('unavailable');this.assertCurrent();
-    const {files}=await folder.scan(),current=this.snapshot(),pending=new Set(this.journal.pending),merged=new Map(files),conflicts:SyncConflict[]=[];
+    const folder=this.folder;if(!folder)return fail('unavailable');this.assertCurrent();await this.assertCloudTarget();
+    const cloud=this.cloud,cloudJournal=this.journal.github;if(cloud)this.patch({phase:'saving',issue:null});
+    const {files,versions}=await folder.scan(),nextVersions=new Map(versions),current=this.snapshot(),pending=new Set(this.journal.pending),merged=new Map(files),conflicts:SyncConflict[]=[];
     const diskCatalog=files.get(catalogPath);if(diskCatalog && JSON.parse(diskCatalog).vaultId!==current.vaultId)throw new IdentityConflict(catalogPath);
-    this.seen.clear();
+    this.seen.clear();this.seenVersions.clear();
     for(const path of pending){const remote=files.get(path)??null,local=fileValue(current,path);
-      if(remote!==local && await digest(remote)!==(this.journal.base[path]??null)){conflicts.push({id:uid<'conflict'>(),path,kind:remote===null?'removed':'changed'});this.seen.set(path,remote);}
+      const version=versions?.get(path)??null;
+      if(cloudJournal?.blocked.includes(path) || (remote!==local && (await digest(remote)!==(this.journal.base[path]??null) || (cloudJournal && version!==(cloudJournal.shas[path]??null))))){conflicts.push({id:uid<'conflict'>(),path,kind:remote===null?'removed':'changed'});this.seen.set(path,remote);this.seenVersions.set(path,version);}
       if(local===null)merged.delete(path);else merged.set(path,local);
     }
-    if(conflicts.length){this.patch({phase:'conflict',issue:{code:'conflict',path:conflicts[0].path},conflicts});return fail('conflict',conflicts[0].path);}
+    if(conflicts.length){
+      if(cloudJournal && conflicts.some(item=>!cloudJournal.blocked.includes(item.path))){
+        cloudJournal.blocked=[...new Set([...cloudJournal.blocked,...conflicts.map(item=>item.path)])];this.assertCurrent();
+        try{this.persist();}catch(error){if(!['quota','permission'].includes(codeOf(error)))throw error;}
+      }
+      const code=cloud?'github-409':'conflict';this.patch({phase:'conflict',issue:{code,path:conflicts[0].path},conflicts});return fail(code,conflicts[0].path);
+    }
     if(!merged.has(catalogPath) && this.journal.base[catalogPath] && !pending.has(catalogPath))throw new IdentityConflict(catalogPath);
     const next=fromFiles(merged,current),indexed=diskOf(next),catalog=merged.get(catalogPath);
+    if(cloud?.containsCredential(JSON.stringify(next)))throw new GitHubFault('github-secret');
     if(!catalog || !same(JSON.parse(catalog).noteIndex,indexed.noteIndex)){pending.add(catalogPath);merged.set(catalogPath,JSON.stringify(indexed,null,2)+'\n');}
     const rev=this.state().revision+(same(current,next)?0:1);this.assertCurrent();this.data.set(next);this.journal.pending=[...pending];
     this.patch({revision:rev,phase:'saving',conflicts:[],issue:null});
@@ -176,12 +273,25 @@ export class VaultSyncService {
     checkpoint();
     for(const path of [...pending].sort((left,right)=>Number(left===catalogPath)-Number(right===catalogPath))){
       const desired=merged.get(path)??null,seen=files.get(path)??null;this.assertCurrent();
-      if(await folder.read(path)!==seen){return this.reconcile();}
-      if(desired!==seen)try{await folder.write(path,desired);}catch(error){return this.problem(error,path);}
+      await this.assertCloudTarget();if(!cloud && await folder.read(path)!==seen){return this.reconcile();}
+      if(desired!==seen)try{
+        const sha=await folder.write(path,desired,versions?.get(path)??null);
+        if(cloudJournal){if(desired===null){delete cloudJournal.shas[path];nextVersions.delete(path);}else if(typeof sha==='string'){cloudJournal.shas[path]=sha;nextVersions.set(path,sha);}else throw new GitHubFault('github-data');}
+      }catch(error){
+        if(cloud && cloudJournal && error instanceof GitHubFault && ['github-409','github-policy','github-404'].includes(error.code)){
+          if(error.code==='github-409'&&!cloudJournal.blocked.includes(path)){cloudJournal.blocked.push(path);checkpoint();}
+          const latest=await cloud.scan(),latestVersion=latest.versions?.get(path)??null;
+          if(error.code==='github-409'||latestVersion!==(versions?.get(path)??null)){
+            if(!cloudJournal.blocked.includes(path))cloudJournal.blocked.push(path);checkpoint();const content=latest.files.get(path)??null;
+            this.seen.set(path,content);this.seenVersions.set(path,latestVersion);const result=fail('github-409',path);
+            this.patch({phase:'conflict',issue:result.error,conflicts:[{id:uid<'conflict'>(),path,kind:content===null?'removed':'changed'}]});return result;
+          }
+        }return this.problem(error,path);
+      }
       if(desired===null)delete this.journal.base[path];else this.journal.base[path]=(await digest(desired))!;
       this.journal.pending=this.journal.pending.filter(item=>item!==path);checkpoint();
     }
-    const base:Record<string,string>={};for(const [path,value]of merged)base[path]=(await digest(value))!;this.journal.base=base;checkpoint();
-    this.unsaved=false;this.patch({backend:'folder',phase:'ready',permission:'granted',lastFolderWriteAt:pending.size?now():this.state().lastFolderWriteAt,issue:localIssue});return success(undefined);
+    const base:Record<string,string>={};for(const [path,value]of merged)base[path]=(await digest(value))!;this.journal.base=base;if(cloudJournal)cloudJournal.shas=Object.fromEntries(nextVersions);checkpoint();
+    this.unsaved=false;this.patch({backend:this.backend,phase:'ready',...(cloud?{lastGitHubSyncAt:now()}:{permission:'granted',lastFolderWriteAt:pending.size?now():this.state().lastFolderWriteAt}),issue:localIssue});return success(undefined);
   }
 }

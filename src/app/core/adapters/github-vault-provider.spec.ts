@@ -1,0 +1,110 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GitHubSyncConfig } from '../models/github-sync';
+import {
+  decodeUtf8Base64,
+  encodeUtf8Base64,
+  GitHubFetch,
+  GitHubVaultProvider,
+} from './github-vault-provider';
+import { GitHubConnectionStore, GITHUB_KEY } from './github-connection-store';
+
+const config: GitHubSyncConfig = {
+  owner: 'studio',
+  repo: 'vault',
+  branch: '',
+  basePath: '',
+  token: 'synthetic-only-sentinel',
+  rememberToken: false,
+};
+const root = 'a'.repeat(40),
+  ref = { name: 'master', protected: false, commit: { commit: { tree: { sha: root } } } };
+const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
+describe('GitHub REST y almacenamiento aislado', () => {
+  afterEach(() => {
+    localStorage.removeItem(GITHUB_KEY);
+    sessionStorage.removeItem(GITHUB_KEY);
+  });
+  it('conserva UTF-8, BOM, símbolos astrales, texto largo y Base64 con saltos', () => {
+    const text = '\ufeffGuion: cañón, pingüino, ¿sí? 🎙️\n'.repeat(4096);
+    expect(decodeUtf8Base64(encodeUtf8Base64(text).replace(/.{76}/g, '$&\n'))).toBe(text);
+    expect(encodeUtf8Base64('ñ')).toBe('w7E=');
+    expect(() => decodeUtf8Base64('/w==')).toThrow('github-data');
+  });
+  it('verifica la rama predeterminada con una operación sin cambios y no envía el PAT en URL/cuerpo', async () => {
+    const fetcher = vi
+      .fn<GitHubFetch>()
+      .mockResolvedValueOnce(json({ default_branch: 'master', permissions: { push: true } }))
+      .mockResolvedValueOnce(json(ref))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const provider = new GitHubVaultProvider(config, fetcher);
+    expect(await provider.testConnection()).toEqual({
+      branch: 'master',
+      protectedBranch: false,
+      unborn: false,
+    });
+    expect(fetcher.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+      '/repos/studio/vault',
+      '/repos/studio/vault/branches/master',
+      '/repos/studio/vault/merges',
+    ]);
+    for (const [url, init] of fetcher.mock.calls) {
+      expect(init).toMatchObject({
+        redirect: 'error',
+        cache: 'no-store',
+        credentials: 'omit',
+        headers: {
+          Authorization: 'Bearer ' + config.token,
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+      });
+      expect(url + String(init.body)).not.toContain(config.token);
+    }
+    expect(JSON.parse(String(fetcher.mock.calls[2][1].body))).toEqual({ base: 'master', head: 'master' });
+  });
+  it.each([401, 403, 404, 409])('clasifica HTTP %i sin propagar el cuerpo de error', async (status) => {
+    const fetcher = vi.fn<GitHubFetch>().mockResolvedValue(json({ message: config.token }, status));
+    const provider = new GitHubVaultProvider(config, fetcher);
+    await expect(provider.testConnection()).rejects.toMatchObject({ message: `github-${status}` });
+  });
+  it('no confunde permiso push de la cuenta con Contents:write del PAT', async () => {
+    const fetcher = vi
+      .fn<GitHubFetch>()
+      .mockResolvedValueOnce(json({ default_branch: 'master', permissions: { push: true } }))
+      .mockResolvedValueOnce(json(ref))
+      .mockResolvedValueOnce(json({}, 403));
+    await expect(new GitHubVaultProvider(config, fetcher).testConnection()).rejects.toThrow('github-403');
+  });
+  it('distingue repo sin commits de rama ausente; primera escritura sin SHA en la predeterminada', async () => {
+    const fetcher = vi
+      .fn<GitHubFetch>()
+      .mockResolvedValueOnce(json({ default_branch: 'master' }))
+      .mockResolvedValueOnce(json({}, 404))
+      .mockResolvedValueOnce(json([]))
+      .mockResolvedValueOnce(json({ content: { sha: root } }, 201));
+    const provider = new GitHubVaultProvider(config, fetcher);
+    expect((await provider.testConnection()).unborn).toBe(true);
+    await provider.write('hub-config.json', '{}', null);
+    expect(JSON.parse(String(fetcher.mock.calls.at(-1)![1].body))).toEqual({
+      message: 'Crimson Vault: save hub-config.json',
+      content: 'e30=',
+    });
+    const missing = vi
+      .fn<GitHubFetch>()
+      .mockResolvedValueOnce(json({ default_branch: 'master' }))
+      .mockResolvedValueOnce(json({}, 404))
+      .mockResolvedValueOnce(json([{ name: 'another' }]));
+    await expect(new GitHubVaultProvider(config, missing).testConnection()).rejects.toThrow('github-404');
+  });
+  it('solo escribe la configuración en el storage elegido y la elimina al desconectar', () => {
+    const store = new GitHubConnectionStore(),
+      id = crypto.randomUUID();
+    store.save({ ...config, branch: 'master', rememberToken: true }, id);
+    expect(sessionStorage.getItem(GITHUB_KEY)).toBeNull();
+    store.save({ ...config, branch: 'master' }, id);
+    expect(localStorage.getItem(GITHUB_KEY)).toBeNull();
+    expect(store.read()?.config.token).toBe(config.token);
+    store.clear();
+    expect(store.read()).toBeNull();
+  });
+});

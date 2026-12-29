@@ -1,11 +1,11 @@
 import { InjectionToken } from '@angular/core';
 import { catalogPath, validPath } from '../models/vault';
 
-export interface FolderScan { files: Map<string,string>; empty: boolean; }
+export interface FolderScan { files: Map<string,string>; empty: boolean; versions?: ReadonlyMap<string,string>; }
 export interface VaultFolder {
   scan(): Promise<FolderScan>;
   read(path: string): Promise<string | null>;
-  write(path: string, value: string | null): Promise<void>;
+  write(path: string, value: string | null, expectedVersion?: string | null): Promise<void | string>;
   roots(): Promise<void>;
 }
 type Directory = FileSystemDirectoryHandle & { values(): AsyncIterable<FileSystemHandle> };

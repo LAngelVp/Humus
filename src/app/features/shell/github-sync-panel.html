@@ -1,0 +1,143 @@
+<div class="cloud-heading">
+  <cv-icon name="cloud" />
+  <h3 id="github-sync-heading" tabindex="-1">Sincronización en la nube (GitHub)</h3>
+</div>
+@if(connected()){
+<p role="status" class="connection-state">{{sync.label()}}</p>
+@if(sync.state().issue;as issue){
+<p>{{messages[issue.code]}} {{issue.path}}</p>
+}}
+<fieldset [disabled]="busy()" aria-labelledby="github-sync-heading">
+  @for(conflict of connected()?sync.state().conflicts:[];track conflict.id){
+  <div class="review">
+    <strong>{{conflict.path}}</strong> @if(conflict.kind==='identity'){
+    <p>Corrige la identidad de la bóveda en el destino y sincroniza de nuevo.</p>
+    }@else{
+    <details>
+      <summary>Comparar versiones</summary>
+      <b>Local</b>
+      <pre>{{sync.conflictContents(conflict.path).local??'(eliminado)'}}</pre>
+      <b>GitHub</b>
+      <pre>{{sync.conflictContents(conflict.path).remote??'(eliminado)'}}</pre>
+    </details>
+    <div class="actions">
+      <button type="button" class="secondary" (click)="resolve(conflict.id,'use-folder')">
+        {{conflict.path==='hub-config.json'&&conflict.kind==='removed'?'Aceptar eliminación y
+        desconectar':'Usar GitHub'}}</button
+      ><button type="button" class="secondary" (click)="resolve(conflict.id,'keep-local')">
+        Conservar local
+      </button>
+    </div>
+    }
+  </div>
+  }
+  <div class="fields">
+    <label
+      >Usuario / Organización<input
+        #owner
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        placeholder="LAngelVp"
+        [value]="form().owner"
+        (input)="change('owner',owner.value)"
+    /></label>
+    <label
+      >Repositorio<input
+        #repo
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        placeholder="HumusData"
+        [value]="form().repo"
+        (input)="change('repo',repo.value)"
+    /></label>
+    <label
+      >Rama<input
+        #branch
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        placeholder="Automática"
+        [value]="form().branch"
+        (input)="change('branch',branch.value)"
+    /></label>
+    <label
+      >Carpeta base (opcional)<input
+        #base
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Raíz del repositorio"
+        [value]="form().basePath"
+        (input)="change('basePath',base.value)"
+    /></label>
+  </div>
+  <label for="github-token">Fine-grained Personal Access Token</label>
+  <div class="password">
+    <input
+      id="github-token"
+      #secret
+      [type]="showToken()?'text':'password'"
+      autocomplete="off"
+      autocapitalize="none"
+      spellcheck="false"
+      aria-describedby="github-permission"
+      [value]="form().token"
+      (input)="change('token',secret.value)"
+    />
+    <button
+      type="button"
+      class="icon-btn"
+      [attr.aria-label]="showToken()?'Ocultar token':'Mostrar token'"
+      [title]="showToken()?'Ocultar token':'Mostrar token'"
+      (click)="showToken.set(!showToken())"
+    >
+      <cv-icon [name]="showToken()?'mask':'reveal'" />
+    </button>
+  </div>
+  <small id="github-permission"
+    >Permiso Contents: lectura y escritura, limitado al repositorio de datos.</small
+  >
+  <label class="remember"
+    ><input type="checkbox" #retain [checked]="form().rememberToken" (change)="remember(retain.checked)" />
+    Recordar en este navegador</label
+  >
+  <small
+    >En un dispositivo compartido, deja desmarcada esta opción. El token no se cifra en el navegador.</small
+  >
+  <div class="actions">
+    <button type="button" class="secondary" [disabled]="!valid()" (click)="test()">Probar conexión</button
+    ><button type="button" class="primary" [disabled]="!valid()" (click)="prepare()">
+      Conectar y sincronizar
+    </button>
+  </div>
+  @if(preview();as item){
+  <div class="review">
+    <strong>{{item.destination}}</strong>
+    <p>
+      {{item.counts.notes}} notas · {{item.counts.links}} enlaces · {{item.counts.hooks}} recursos ·
+      {{item.counts.pipeline}} piezas · {{item.counts.collections}} colecciones
+    </p>
+    @if(item.kind==='empty-folder'){
+    <p>Se inicializará GitHub desde la bóveda local. Se conservará el README del repositorio.</p>
+    } @else{
+    <p>
+      Al confirmar se abre esta bóveda y puede reemplazarse la copia local. Exporta un respaldo antes de
+      continuar.
+    </p>
+    }
+    <div class="actions">
+      <button type="button" class="secondary" (click)="backupRequested.emit()">Exportar copia local</button
+      ><button type="button" class="primary" (click)="confirm(item)">Confirmar sincronización</button
+      ><button type="button" class="secondary" (click)="cancel()">Cancelar conexión</button>
+    </div>
+  </div>
+  } @if(connected()){
+  <div class="actions">
+    <button type="button" class="secondary" (click)="refresh()">
+      <cv-icon name="refresh" [size]="15" />Sincronizar ahora</button
+    ><button type="button" class="secondary" (click)="disconnect()">Desconectar</button>
+  </div>
+  }
+</fieldset>
+<p aria-live="polite" [class.problem]="error()">{{busy()?'Consultando GitHub…':message()}}</p>

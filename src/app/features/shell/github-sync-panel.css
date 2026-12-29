@@ -1,0 +1,108 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.cloud-heading,
+.password,
+.remember,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cloud-heading {
+  margin-bottom: 12px;
+  color: var(--accent-secondary);
+}
+h3 {
+  font: 550 17px/1.35 var(--font-display);
+  color: var(--text-primary);
+}
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+input:not([type='checkbox']) {
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  padding: 7px;
+}
+.password {
+  margin: 4px 0;
+}
+.password button {
+  flex: none;
+}
+small,
+p {
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.remember {
+  min-height: 44px;
+  gap: 8px;
+}
+.remember input {
+  accent-color: var(--accent-secondary);
+  width: 18px;
+  height: 18px;
+}
+.actions {
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.actions button {
+  max-width: 100%;
+}
+.review {
+  border-inline-start: 2px solid var(--accent-secondary);
+  padding: 10px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.review p,
+p:not(:empty) {
+  margin-top: 8px;
+}
+.problem {
+  color: var(--accent-secondary);
+}
+.connection-state {
+  margin-bottom: 10px;
+}
+.review pre {
+  max-height: 12rem;
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font: 12px/1.5 var(--font-mono);
+}
+.review summary {
+  min-height: 44px;
+  padding-block: 10px;
+  cursor: pointer;
+}
+@media (max-width: 385px) {
+  .fields {
+    grid-template-columns: 1fr;
+  }
+}
