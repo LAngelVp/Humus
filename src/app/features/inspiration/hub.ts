@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy,Component,computed,effect,inject,signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { Id, InspirationLink,Platform } from '../../core/models/vault';
+import { Id, InspirationLink, Platform } from '../../core/models/vault';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
+import { ActionProgress } from '../../core/state/action-progress';
 import { PageHead } from '../../shared/ui/feature-page';
-import { classify,CurationService,platforms } from './curation';
+import { classify, CurationService, platforms } from './curation';
 import { LinkCard } from './link-card';
 
 @Component({
@@ -48,6 +49,7 @@ import { LinkCard } from './link-card';
   `,
 })
 export class Hub {
+  private readonly actions = inject(ActionProgress);
   protected readonly sync = inject(VaultSyncService);
   protected readonly service = inject(CurationService);
   private readonly route = inject(ActivatedRoute);
@@ -85,7 +87,13 @@ export class Hub {
       ),
   );
   protected async add() {
-    const result = await this.service.add(this.raw());
+    const url = this.raw();
+    if (!this.detected()) return;
+    const result = await this.actions.run(
+      'Guardando enlace…',
+      () => this.service.add(url),
+      'link:add:' + url,
+    );
     if (!result) {
       this.message.set('No se pudo guardar la URL.');
       return;
@@ -95,36 +103,87 @@ export class Hub {
     this.message.set(result.duplicate ? 'Ya existe. Ficha abierta.' : 'Enlace guardado.');
   }
   protected setView(inspirationView: 'bento' | 'carousel') {
-    void this.sync.edit((v) => ({ ...v, config: { ...v.config, inspirationView } }));
+    void this.actions.run(
+      'Cambiando vista…',
+      () => this.sync.edit((v) => ({ ...v, config: { ...v.config, inspirationView } })),
+      'links:view:' + inspirationView,
+    );
+  }
+  protected edit(item: InspirationLink) {
+    void this.actions.run('Editando enlace…', () => this.selectedId.set(item.id));
+  }
+  protected favorite(item: InspirationLink) {
+    void this.actions.run(
+      'Actualizando favorito…',
+      () => this.service.update(item.id, { favorite: !item.favorite }),
+      'link:favorite:' + item.id + ':' + item.favorite,
+    );
+  }
+  protected async createGroup(input: HTMLInputElement) {
+    const name = input.value;
+    if (!name.trim()) return;
+    const result = await this.actions.run(
+      'Creando colección…',
+      () => this.service.collection(name),
+      'collection:new:' + name.trim(),
+    );
+    if (result.ok && input.value === name) input.value = '';
   }
   protected membership(item: InspirationLink, id: Id<'collection'>) {
-    void this.service.update(item.id, {
-      collectionIds: item.collectionIds.includes(id)
-        ? item.collectionIds.filter((key) => key !== id)
-        : [...item.collectionIds, id],
-    });
+    void this.actions.run(
+      'Actualizando colección…',
+      () =>
+        this.service.update(item.id, {
+          collectionIds: item.collectionIds.includes(id)
+            ? item.collectionIds.filter((key) => key !== id)
+            : [...item.collectionIds, id],
+        }),
+      'link:membership:' + item.id + ':' + id + ':' + item.collectionIds.includes(id),
+    );
   }
   protected async save(item: InspirationLink, title: string, adaptationNotes: string) {
     if (!title.trim()) return;
-    const result = await this.service.update(item.id, { title: title.trim(), adaptationNotes });
+    const result = await this.actions.run(
+      'Guardando ficha…',
+      () => this.service.update(item.id, { title: title.trim(), adaptationNotes }),
+      'link:save:' + item.id,
+    );
     this.message.set(result.ok ? 'Ficha guardada.' : 'No guardado.');
   }
   protected async remove(item: InspirationLink) {
-    if (!window.confirm(`¿Eliminar el enlace «${item.title}» y desvincularlo de sus piezas?`)) return;
-    const result = await this.service.remove(item.id);
+    const key = 'link:delete:' + item.id;
+    if (
+      this.actions.isPending(key) ||
+      !window.confirm(`¿Eliminar el enlace «${item.title}» y desvincularlo de sus piezas?`)
+    )
+      return;
+    const result = await this.actions.run('Eliminando enlace…', () => this.service.remove(item.id), key);
     if (result.ok && this.selectedId() === item.id) this.selectedId.set(null);
     this.message.set(result.ok ? 'Enlace eliminado.' : 'No se pudo eliminar el enlace.');
   }
   protected async renameGroup(id: Id<'collection'>, name: string) {
     this.message.set(
-      (await this.service.renameCollection(id, name))
+      (await this.actions.run(
+        'Renombrando colección…',
+        () => this.service.renameCollection(id, name),
+        'collection:rename:' + id,
+      ))
         ? 'Colección actualizada.'
         : 'No se pudo cambiar el nombre: revisa la colección y evita duplicados.',
     );
   }
   protected async removeGroup(id: Id<'collection'>, name: string) {
-    if (!window.confirm(`¿Eliminar la colección «${name}»? Sus enlaces se conservarán.`)) return;
-    const result = await this.service.removeCollection(id);
+    const key = 'collection:delete:' + id;
+    if (
+      this.actions.isPending(key) ||
+      !window.confirm(`¿Eliminar la colección «${name}»? Sus enlaces se conservarán.`)
+    )
+      return;
+    const result = await this.actions.run(
+      'Eliminando colección…',
+      () => this.service.removeCollection(id),
+      key,
+    );
     if (result.ok && this.collection() === id) this.collection.set('');
     this.message.set(result.ok ? 'Colección eliminada.' : 'No se pudo eliminar la colección.');
   }

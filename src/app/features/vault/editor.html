@@ -14,7 +14,7 @@
       <label>Título<input #nameInput [value]="title()" (input)="change('title', nameInput.value)" /></label
       ><label>Etiquetas<input #tagsInput [value]="tags()" (input)="change('tags', tagsInput.value)" /></label
       ><button type="button" class="primary save-note" [disabled]="closingAfterSave()" [attr.aria-busy]="closingAfterSave()" (click)="saveAndClose()">
-        @if (closingAfterSave()) { <span class="action-spinner" aria-hidden="true"></span>Guardando… } @else { Guardar nota }
+        {{ closingAfterSave() ? 'Guardando…' : 'Guardar nota' }}
       </button
       ><button
         type="button"
@@ -25,7 +25,7 @@
         (click)="remove()"
       >
         <cv-icon name="remove" /></button
-      ><span role="status">@if (writing() && !closingAfterSave()) {<span class="action-spinner" aria-hidden="true"></span>}{{ closingAfterSave() ? 'Guardando nota · ' : dirty() ? 'Borrador · ' : '' }}{{ sync.label() }}</span>
+      ><span role="status">{{ closingAfterSave() ? 'Guardando nota · ' : writing() ? 'Autoguardando · ' : dirty() ? 'Borrador · ' : '' }}{{ sync.label() }}</span>
     </div>
     @if (saveNotice()) {<p role="alert" class="muted">{{saveNotice()}}</p>}
     <div class="workbar">
@@ -84,7 +84,7 @@
               (changed)="visualEdit($event)"
             />
           } @loading {
-            <p role="status">Abriendo escritura visual…</p>
+            <p cvPendingAction="Abriendo editor visual…" role="status">Abriendo escritura visual…</p>
           } @error {
             <p role="alert">No se pudo abrir la escritura visual. El editor Markdown sigue disponible.</p>
           }

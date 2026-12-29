@@ -7,6 +7,14 @@ test('edita y elimina recursos, colecciones, ligas desde tarjetas y piezas desde
 }) => {
   const vault = () => page.evaluate(() => JSON.parse(localStorage.getItem('crimson-vault:v1')!).snapshot);
   await page.goto('/recursos');
+  const shown = await page.locator('cv-action-overlay [popover]').evaluateHandle(layer => {
+    const labels = new Set<string>();
+    new MutationObserver(() => {
+      const label = layer.getAttribute('aria-label');
+      if (label && layer.matches(':popover-open')) labels.add(label);
+    }).observe(layer, { attributes: true, attributeFilter: ['aria-label', 'data-visible'] });
+    return labels;
+  });
   await page.getByLabel('Nombre del recurso').fill('Gancho');
   await page.getByLabel('Contenido', { exact: true }).fill('Primera línea');
   await page.getByRole('button', { name: 'Crear recurso' }).click();
@@ -42,6 +50,10 @@ test('edita y elimina recursos, colecciones, ligas desde tarjetas y piezas desde
   page.once('dialog', (dialog) => dialog.accept());
   await trash.click();
   await expect(page.getByText('Recurso eliminado.')).toBeVisible();
+  await expect.poll(() => shown.evaluate(labels => [...labels])).toEqual(
+    expect.arrayContaining(['Creando recurso…', 'Editando recurso…', 'Guardando recurso…', 'Eliminando recurso…']),
+  );
+  await shown.dispose();
   await page.goto('/inspiracion');
   await page.getByLabel('URL de inspiración').fill('https://example.org/ref');
   await page.getByRole('button', { name: 'Guardar enlace' }).click();
@@ -89,9 +101,18 @@ test('edita y elimina recursos, colecciones, ligas desde tarjetas y piezas desde
 
 test('previews bajo clic, duplicados, colecciones y carrusel persistente',async({page})=>{
   await page.route('https://i.ytimg.com/**',route=>route.fulfill({path:'public/prints/inspiration.png',contentType:'image/png'}));
-  let requested=0;await page.route('https://www.youtube-nocookie.com/**',route=>{requested++;return route.abort();});
+  let requested=0, release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('https://www.youtube-nocookie.com/**',async route=>{requested++;await held;await route.abort();});
   await page.goto('/inspiracion');const url=page.getByRole('textbox',{name:'URL de inspiración'}),save=page.getByRole('button',{name:'Guardar enlace',exact:true});
-  await url.fill('https://youtu.be/dQw4w9WgXcQ');await save.click();await expect(page.locator('cv-link-card img')).toBeVisible();expect(requested).toBe(0);await page.getByRole('button',{name:'Ver previsualización'}).click();await expect.poll(()=>requested).toBe(1);await expect(page.getByRole('link',{name:/Abrir original/})).toBeVisible();
+  await url.fill('https://youtu.be/dQw4w9WgXcQ');await save.click();await expect(page.locator('cv-link-card img')).toBeVisible();expect(requested).toBe(0);
+  const preview = page.getByRole('progressbar',{name:'Cargando previsualización…'});
+  try {
+    await page.getByRole('button',{name:'Ver previsualización'}).click();
+    await expect.poll(()=>requested).toBe(1);
+    await expect(preview).toBeVisible();
+  } finally { release(); }
+  await expect(preview).toBeHidden();await expect(page.getByRole('link',{name:/Abrir original/})).toBeVisible();
   await url.fill('https://www.youtube.com/shorts/dQw4w9WgXcQ');await save.click();await expect(page.getByText('Ya existe. Ficha abierta.')).toBeVisible();await expect(page.locator('cv-link-card')).toHaveCount(1);
   for(const name of ['Color','Montaje']){await page.getByRole('textbox',{name:'Nueva colección'}).fill(name);await page.getByRole('button',{name:'Crear colección'}).click();await page.getByRole('checkbox',{name,exact:true}).check();}
   await page.getByRole('textbox',{name:'Título del enlace'}).fill('Estudio de luz');await page.getByRole('textbox',{name:/Qué adaptar/}).fill('Ritmo y encuadre');await page.getByRole('button',{name:'Guardar ficha'}).click();await page.getByRole('button',{name:'Favorito',exact:true}).click();
@@ -99,9 +120,26 @@ test('previews bajo clic, duplicados, colecciones y carrusel persistente',async(
 });
 
 test('crea las cuatro categorías y permite copiar manualmente ante denegación',async({page})=>{
-  await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new DOMException('denegado','NotAllowedError');}}}));await page.goto('/recursos');
+  let writes = 0, release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.exposeFunction('holdClipboard', async () => { writes++; await held; });
+  await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{
+    await (window as Window & { holdClipboard(): Promise<void> }).holdClipboard();
+    throw new DOMException('denegado','NotAllowedError');
+  }}}));await page.goto('/recursos');
   for(const name of ['Hooks','CTAs','Miniaturas','Hashtags']){await page.getByRole('button',{name,exact:true}).click();await page.getByRole('textbox',{name:'Nombre del recurso'}).fill(name+' local');await page.getByRole('textbox',{name:'Contenido'}).fill('Línea uno\nLínea dos');await page.getByRole('button',{name:'Crear recurso'}).click();await expect(page.locator('.record-list strong')).toHaveText(name+' local');}
-  await page.getByRole('button',{name:'Copiar',exact:true}).click();await expect(page.getByRole('main').getByRole('status')).toContainText('copia manual');expect(await page.evaluate(()=>getSelection()?.toString())).toBe('Línea uno\nLínea dos');
+  const copy = page.getByRole('button',{name:'Copiar',exact:true});
+  try {
+    await copy.click();
+    await expect(page.getByRole('progressbar', {name:'Copiando recurso…'})).toBeVisible();
+    await copy.click();
+    await expect.poll(()=>writes).toBe(1);
+    await expect(page.locator('.action-spinner:visible')).toHaveCount(1);
+  } finally { release(); }
+  await expect(page.getByRole('main').getByRole('status')).toContainText('copia manual');
+  await expect(page.locator('.action-overlay')).toBeHidden();
+  expect(writes).toBe(1);
+  expect(await page.evaluate(()=>getSelection()?.toString())).toBe('Línea uno\nLínea dos');
 });
 
 test('tablero y calendario comparten ID, vínculos, progreso y día civil',async({page},info)=>{

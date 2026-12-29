@@ -1,13 +1,15 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { MotionLevel, PRESETS, PresetId, SectionId, sectionsFor, ShellPreferences } from '../models/shell';
 import { VaultSyncService } from '../services/vault-sync.service';
+import { ActionProgress } from './action-progress';
 
 @Injectable({ providedIn: 'root' })
 export class ShellConfigStore {
+  private readonly actions = inject(ActionProgress);
   private readonly sync = inject(VaultSyncService);
   readonly config = computed(() => this.sync.snapshot().config);
   private change(transform: (previous: ShellPreferences) => ShellPreferences) {
-    return this.sync.edit(vault => ({...vault, config: {...vault.config, ...transform(vault.config)}}));
+    return this.actions.run('Guardando configuración…', () => this.sync.edit(vault => ({...vault, config: {...vault.config, ...transform(vault.config)}})));
   }
   readonly sections = computed(() => this.config().sections);
   readonly visible = computed(() => this.sections().filter(section => section.enabled).map(section => section.id));

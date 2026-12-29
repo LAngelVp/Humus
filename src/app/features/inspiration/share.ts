@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, sig
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { NotesService } from '../../core/services/notes.service';
+import { ActionProgress } from '../../core/state/action-progress';
 import { PageHead } from '../../shared/ui/feature-page';
 import { classify, CurationService, platforms } from './curation';
 
@@ -13,11 +14,12 @@ export function parseShare(params:{get(key:string):string|null}) {
 }
 @Component({imports:[PageHead,RouterLink],changeDetection:ChangeDetectionStrategy.OnPush,template:`<main class="feature-page"><cv-page-head section="Captura"/><div class="feature-title"><h1>Enlace compartido</h1></div>@if(payload();as item){<h2>{{item.title}}</h2><p class="muted">{{item.platform}}</p><p style="overflow-wrap:anywhere">{{item.url}}</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">{{item.text}}</p>@if(!saved()){<div class="workbar"><button class="primary" [disabled]="busy()" (click)="save('hub')">Guardar en Inspiración</button><button class="secondary" [disabled]="busy()" (click)="save('inbox')">Guardar en Inbox</button></div>}<p role="status">{{saved()||error()}}</p>}@else{<p role="status">No se recibió un enlace HTTP o HTTPS válido.</p>}<a class="secondary" routerLink="/">Volver al centro</a></main>`})
 export class SharePage {
+  private readonly actions=inject(ActionProgress);
   private readonly params=toSignal(inject(ActivatedRoute).queryParamMap,{requireSync:true});private readonly notes=inject(NotesService);private readonly curation=inject(CurationService);
   protected readonly payload=computed(()=>parseShare(this.params()));protected readonly saved=linkedSignal(()=>{this.payload();return '';});protected readonly error=linkedSignal(()=>{this.payload();return '';});protected readonly busy=signal(false);
-  protected async save(target:'hub'|'inbox'){const item=this.payload();if(!item||this.busy()||this.saved())return;this.busy.set(true);this.error.set('');try{
+  protected async save(target:'hub'|'inbox'){const item=this.payload();if(!item||this.busy()||this.saved())return;this.busy.set(true);this.error.set('');const finish=this.actions.begin(target==='hub'?'Guardando enlace…':'Creando nota en Inbox…');try{
     let message='';if(target==='hub'){const result=await this.curation.add(item.url,item);if(result)message=result.duplicate?'El enlace ya está en Inspiración.':'Enlace guardado en Inspiración.';}
     else {const text=item.text.replace(/[\\`*_{}\[\]<>#!|~]/g,'\\$&');if(await this.notes.create(item.title,[`<${item.url}>`,text].filter(Boolean).join('\n\n'),'Inbox'))message='Nota guardada en Inbox.';}
     if(item===this.payload()){this.saved.set(message);if(!message)this.error.set('No se pudo guardar.');}
-  }finally{this.busy.set(false);}}
+  }finally{this.busy.set(false);finish();}}
 }

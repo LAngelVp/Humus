@@ -19,6 +19,7 @@ import { PomodoroService } from '../../core/services/pomodoro.service';
 import { appendSpeech, SpeechCaptureService } from '../../core/services/speech-capture.service';
 import { SmoothScrollService } from '../../core/services/smooth-scroll.service';
 import { GlobalTools, ToolMode, ToolRequest } from '../../core/state/global-tools';
+import { ActionProgress } from '../../core/state/action-progress';
 import { IconComponent } from '../../shared/ui/icon';
 import { Command, commands } from './commands';
 
@@ -30,6 +31,7 @@ import { Command, commands } from './commands';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ToolDialog {
+  private readonly actions = inject(ActionProgress);
   private readonly bus = inject(GlobalTools);
   private readonly sync = inject(VaultSyncService);
   private readonly theme = inject(ThemeService);
@@ -163,6 +165,9 @@ export class ToolDialog {
       return;
     }
     this.busy.set(true);
+    const finish = this.actions.begin(
+      item.action === 'new-note' ? 'Creando nota…' : enable ? 'Habilitando sección…' : 'Ejecutando comando…',
+    );
     try {
       if (enable && this.hidden(item)) {
         const result = await this.sync.edit((v) => ({
@@ -203,6 +208,7 @@ export class ToolDialog {
       }
     } finally {
       this.busy.set(false);
+      finish();
     }
   }
   private consume(final: string) {
@@ -213,15 +219,24 @@ export class ToolDialog {
   }
   protected async mic() {
     if (['requesting', 'listening'].includes(this.speech.status())) {
-      this.speech.stop();
+      await this.actions.run('Deteniendo dictado…', () => this.speech.finish(), 'capture:stop-mic');
       return;
     }
     this.applied = '';
-    await this.speech.start('es');
+    await this.actions.run('Activando micrófono…', () => this.speech.start('es'), 'capture:start-mic');
+  }
+  protected clock(action: 'start' | 'pause' | 'reset') {
+    const labels = {
+      start: 'Iniciando Pomodoro…',
+      pause: 'Pausando Pomodoro…',
+      reset: 'Restableciendo Pomodoro…',
+    };
+    return this.actions.run(labels[action], () => this.timer[action](), 'timer:' + action);
   }
   protected async capture() {
     if (this.busy()) return;
     this.busy.set(true);
+    const finish = this.actions.begin('Guardando captura en Inbox…');
     const epoch = this.epoch;
     try {
       await this.speech.finish();
@@ -237,6 +252,7 @@ export class ToolDialog {
       } else this.notice.set('No se pudo guardar la captura.');
     } finally {
       this.busy.set(false);
+      finish();
     }
   }
 }

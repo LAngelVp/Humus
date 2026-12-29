@@ -47,6 +47,20 @@ async function intercept(page: Page, repo: GitHubRepository) {
 }
 const card = (page: Page) =>
   page.getByRole('region', { name: 'Sincronización en la nube (GitHub)', exact: true });
+async function centeredAction(page: Page, name: string) {
+  const overlay = page.getByRole('progressbar', { name, exact: true });
+  const spinner = overlay.locator('.action-spinner');
+  await expect(spinner).toBeVisible();
+  await expect(overlay.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.locator('.action-spinner:visible')).toHaveCount(1);
+  expect(await overlay.evaluate(element => element.matches(':popover-open'))).toBe(true);
+  expect(await spinner.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    return Math.abs(box.x + box.width / 2 - innerWidth / 2) <= 1 &&
+      Math.abs(box.y + box.height / 2 - innerHeight / 2) <= 1;
+  })).toBe(true);
+  return spinner;
+}
 async function form(page: Page, basePath = '', remember = true, repository = sandboxConfig.repo) {
   await page.getByRole('button', { name: 'Configuración', exact: true }).click();
   const cloud = card(page);
@@ -95,8 +109,7 @@ test('guardar muestra progreso, espera el Markdown confirmado y vuelve a su carp
     const pending = page.getByRole('button', { name: 'Guardando…', exact: true });
     await expect(pending).toBeDisabled();
     await expect(pending).toHaveAttribute('aria-busy', 'true');
-    const spinner = pending.locator('.action-spinner');
-    await expect(spinner).toBeVisible();
+    const spinner = await centeredAction(page, 'Guardando nota…');
     await expect(spinner).toHaveCSS('animation-name', 'action-spin');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(spinner).toHaveCSS('animation-name', 'none');
@@ -132,7 +145,11 @@ test('guardar muestra progreso, espera el Markdown confirmado y vuelve a su carp
     await route.fallback();
   });
   try {
+    await expect(page.locator('.action-overlay')).toBeHidden();
+    const autosave = page.waitForRequest(request => request.method() === 'PUT' && matcher(new URL(request.url())));
     await body.fill('Primera edición');
+    await autosave;
+    await expect(page.locator('.action-overlay')).toBeHidden();
     await save.click();
     await expect(page.getByRole('button', { name: 'Guardando…', exact: true })).toBeDisabled();
     await body.fill('Segunda edición durante el guardado');
@@ -154,6 +171,7 @@ test('guardar muestra progreso, espera el Markdown confirmado y vuelve a su carp
   await body.fill('Última versión sin red');
   await save.click();
   await expect(page.getByRole('alert')).toContainText('No se confirmó el guardado en el destino');
+  await expect(page.locator('.action-overlay')).toBeHidden();
   await expect(page).toHaveURL(new RegExp('/notas/' + id + '$'));
   expect(repo.files.get(path)!.text).not.toContain('Última versión sin red');
   repo.offline = false;
@@ -318,7 +336,18 @@ test('eliminación de notas desde menú, lote y editor conserva adjuntos y publi
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
   expect(repo.writes).toEqual([]);
   await menu();
-  await dialog.getByRole('button', { name: 'Confirmar eliminación' }).click();
+  let releaseDelete!: () => void;
+  const holdDelete = new Promise<void>(resolve => { releaseDelete = resolve; });
+  await page.route(url => decodeURIComponent(url.pathname).endsWith('/contents/' + prefix + index[0].path), async route => {
+    if (route.request().method() === 'DELETE') await holdDelete;
+    await route.fallback();
+  });
+  try {
+    await dialog.getByRole('button', { name: 'Confirmar eliminación' }).click();
+    await centeredAction(page, 'Eliminando nota…');
+    await expect(dialog.getByRole('progressbar', { name: 'Eliminando nota…' })).toBeVisible();
+    expect(repo.writes).toEqual([]);
+  } finally { releaseDelete(); }
   await expect(dialog).toBeHidden();
   expect(repo.writes.map((write) => [write.method, write.path])).toEqual([
     ['DELETE', prefix + index[0].path],
@@ -426,6 +455,7 @@ test('lote en Bento y Lista conserva UUID, YAML y orden de publicación en GitHu
       switchView.click(),
     ]);
     await expect(pinBatch).toBeDisabled();
+    await centeredAction(page, 'Actualizando vista…');
   } finally {
     release();
   }
@@ -818,6 +848,12 @@ test('confirmación de reemplazo, sesión exclusiva, errores de cápsula y desco
   try {
     await cloud.getByRole('button', { name: 'Sincronizar ahora' }).click();
     await expect(cloud.getByRole('button',{name:'Sincronizar ahora'})).toHaveAttribute('aria-busy','true');
+    await centeredAction(page, 'Sincronizando con GitHub…');
+    const modal = page.getByRole('dialog', { name: 'Configuración' });
+    await expect(modal.getByRole('progressbar')).toHaveAccessibleName('Sincronizando con GitHub…');
+    await modal.getByRole('button', { name: 'Cerrar configuración' }).focus();
+    await page.keyboard.press('Tab');
+    expect(await modal.evaluate(dialog => dialog.contains(document.activeElement) && !document.activeElement?.closest('[popover]'))).toBe(true);
     await expect(page.locator('.sync-indicator')).toHaveAttribute(
       'aria-label',
       'Sincronización: GitHub Cloud · sincronizando',
@@ -830,6 +866,7 @@ test('confirmación de reemplazo, sesión exclusiva, errores de cápsula y desco
     repo.deny = status;
     await cloud.getByRole('button', { name: 'Sincronizar ahora' }).click();
     await expect(cloud.getByRole('status')).toContainText(String(status));
+    await expect(page.locator('.action-overlay')).toBeHidden();
     await expect(page.locator('.sync-indicator')).toHaveAttribute(
       'aria-label',
       new RegExp(`GitHub Cloud · ${status}`),

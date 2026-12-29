@@ -9,6 +9,7 @@ import { Router,RouterLink } from '@angular/router';
 import { ToolButtons } from '../../shared/ui/tool-buttons';
 import { GlobalTools } from '../../core/state/global-tools';
 import { ShellConfigStore } from '../../core/state/shell-config.store';
+import { ActionProgress } from '../../core/state/action-progress';
 import { RevealDirective } from '../../shared/directives/reveal';
 import { IconComponent } from '../../shared/ui/icon';
 import { SettingsPanel } from './settings-panel';
@@ -22,6 +23,7 @@ import {ActivityHeatmap} from './activity-heatmap';
   styleUrl: './workspace.css',
 })
 export class Workspace {
+  private readonly actions = inject(ActionProgress);
   protected readonly store = inject(ShellConfigStore);
   protected readonly theme = inject(ThemeService);
   protected readonly sync = inject(VaultSyncService);
@@ -40,15 +42,18 @@ export class Workspace {
     return { ...hero, title: visibleHeroTitle(hero.title) };
   });
   protected async newNote() {
+    return this.actions.run('Creando nota…', async () => {
     const id = await this.notes.create();
     if (id) await this.router.navigate(['/notas', id]);
+    }, 'workspace:new-note');
   }
+  protected toggleHero(){if(this.editingHero())this.editingHero.set(false);else void this.actions.run('Editando cabecera…',()=>this.editingHero.set(true));}
   protected async setHero(title: string, subtitle: string, weeklyFocus: string, animatedBackground: boolean) {
     if (!title.trim()) return;
-    const res = await this.sync.edit((v) => ({
+    const res = await this.actions.run('Guardando cabecera…', () => this.sync.edit((v) => ({
       ...v,
       config: { ...v.config, hero: { title: title.trim(), subtitle, weeklyFocus, animatedBackground } },
-    }));
+    })), 'workspace:save-hero');
     if (res.ok) this.editingHero.set(false);
   }
   protected readonly scroll = inject(SmoothScrollService);

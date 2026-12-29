@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   ElementRef,
   inject,
   input,
@@ -13,6 +14,7 @@ import {
 import { readNote, writeNote } from '../../core/adapters/markdown-file';
 import { Note, now } from '../../core/models/vault';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
+import { ActionProgress } from '../../core/state/action-progress';
 import { versionDiff } from './version-diff';
 
 @Component({
@@ -127,6 +129,8 @@ import { versionDiff } from './version-diff';
   `,
 })
 export class NoteHistory {
+  private readonly actions = inject(ActionProgress);
+  private readonly lifetime = inject(DestroyRef);
   readonly base = input.required<Note>();
   readonly revision = input.required<number>();
   readonly closed = output();
@@ -154,7 +158,9 @@ export class NoteHistory {
     });
   }
   protected async load() {
+    if (this.busy() || this.saving()) return;
     this.busy.set(true);
+    const finish = this.actions.begin('Consultando historial…', this.lifetime);
     try {
       const rows = await this.sync.versions(this.base().path, this.page);
       this.entries.update((old) => [...new Map([...old, ...rows].map((row) => [row.sha, row])).values()]);
@@ -165,15 +171,18 @@ export class NoteHistory {
       this.message.set('No se pudo consultar el historial de esta ruta.');
     } finally {
       this.busy.set(false);
+      finish();
     }
   }
   protected async choose(sha: string) {
+    if (this.busy() || this.saving()) return;
     const serial = ++this.serial;
     this.chosen.set(sha);
     this.previous.set(null);
     this.message.set('');
     if (!sha) return;
     this.busy.set(true);
+    const finish = this.actions.begin('Comparando versión…', this.lifetime);
     try {
       const note = this.base(),
         text = await this.sync.versionFile(note.path, sha),
@@ -187,6 +196,7 @@ export class NoteHistory {
       this.message.set('Versión no disponible o de otra nota.');
     } finally {
       if (serial === this.serial) this.busy.set(false);
+      finish();
     }
   }
   protected async restore() {
@@ -194,6 +204,7 @@ export class NoteHistory {
       base = this.base();
     if (!previous || this.saving() || this.stale()) return;
     this.saving.set(true);
+    const finish = this.actions.begin('Restaurando versión…');
     try {
       const vault = this.sync.snapshot(),
         result = await this.sync.save(
@@ -212,6 +223,7 @@ export class NoteHistory {
       } else this.message.set('No se pudo restaurar: ' + this.sync.label());
     } finally {
       this.saving.set(false);
+      finish();
     }
   }
   protected close() {

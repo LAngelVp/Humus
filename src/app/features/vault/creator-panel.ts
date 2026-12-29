@@ -4,6 +4,7 @@ import { readShots, Shot, withShots } from '../../core/adapters/markdown-file';
 import { Note, uid, VaultSnapshot } from '../../core/models/vault';
 import { derivePieces } from '../../core/services/notes.service';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
+import { ActionProgress } from '../../core/state/action-progress';
 import { IconComponent } from '../../shared/ui/icon';
 
 @Component({
@@ -126,6 +127,7 @@ import { IconComponent } from '../../shared/ui/icon';
   `,
 })
 export class CreatorPanel {
+  private readonly actions = inject(ActionProgress);
   readonly note = input.required<Note>();
   readonly prepare = input.required<() => Promise<boolean>>();
   private readonly sync = inject(VaultSyncService);
@@ -135,10 +137,11 @@ export class CreatorPanel {
   );
   protected readonly busy = signal(false);
   protected readonly message = signal('');
-  private async update(transform: (vault: VaultSnapshot, note: Note) => VaultSnapshot) {
+  private async update(label: string, transform: (vault: VaultSnapshot, note: Note) => VaultSnapshot) {
     if (this.busy()) return false;
     const id = this.note().id;
     this.busy.set(true);
+    const finish = this.actions.begin(label);
     this.message.set('');
     try {
       if (!(await this.prepare()())) return false;
@@ -156,10 +159,11 @@ export class CreatorPanel {
       return false;
     } finally {
       this.busy.set(false);
+      finish();
     }
   }
-  private change(transform: (rows: Shot[]) => Shot[]) {
-    return this.update((vault, note) => {
+  private change(label: string, transform: (rows: Shot[]) => Shot[]) {
+    return this.update(label, (vault, note) => {
       const rows = readShots(note);
       if (!rows) throw Error('Formato externo de B-Roll.');
       const changed = withShots(note, transform(rows));
@@ -170,13 +174,13 @@ export class CreatorPanel {
     const text = field.value.trim();
     if (
       text &&
-      (await this.change((rows) => [...rows, { id: uid<'shot'>(), text, done: false }])) &&
+      (await this.change('Añadiendo toma…', (rows) => [...rows, { id: uid<'shot'>(), text, done: false }])) &&
       field.value.trim() === text
     )
       field.value = '';
   }
   protected toggle(shot: Shot) {
-    void this.change((rows) =>
+    void this.change('Actualizando toma…', (rows) =>
       rows.map((item) => (item.id === shot.id ? { ...item, done: !item.done } : item)),
     );
   }
@@ -184,18 +188,20 @@ export class CreatorPanel {
     const text = field.value.trim();
     if (
       !text ||
-      !(await this.change((rows) => rows.map((item) => (item.id === shot.id ? { ...item, text } : item))))
+      !(await this.change('Editando toma…', (rows) =>
+        rows.map((item) => (item.id === shot.id ? { ...item, text } : item)),
+      ))
     )
       field.value = shot.text;
   }
   protected drop(shot: Shot) {
     if (window.confirm(`¿Quitar la toma «${shot.text}»?`))
-      void this.change((rows) => rows.filter((item) => item.id !== shot.id));
+      void this.change('Eliminando toma…', (rows) => rows.filter((item) => item.id !== shot.id));
   }
   protected async derive() {
     let count = 0;
     if (
-      await this.update((vault, note) => {
+      await this.update('Derivando piezas…', (vault, note) => {
         const next = derivePieces(vault, note.id);
         count = next.pipeline.length - vault.pipeline.length;
         return next;

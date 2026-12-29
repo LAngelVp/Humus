@@ -4,6 +4,7 @@ import { FolderMeta, HubConfig, Id, pathKey, stages, VaultSnapshot } from '../..
 import { MarkdownParserService, parentOf, ParsedMarkdown } from '../../core/services/markdown-parser.service';
 import { NotesService, templates } from '../../core/services/notes.service';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
+import { ActionProgress } from '../../core/state/action-progress';
 import { applyBatch, BatchAction } from './bulk-notes';
 import { indexInsights, matchesFacets, noFacets, NoteFacets } from './note-insights';
 import {
@@ -68,6 +69,7 @@ interface BodySummary {
 
 @Injectable()
 export class ExplorerStore {
+  private readonly actions = inject(ActionProgress);
   private readonly sync = inject(VaultSyncService);
   private readonly parser = inject(MarkdownParserService);
   private readonly notes = inject(NotesService);
@@ -188,7 +190,8 @@ export class ExplorerStore {
     this.anchor = null;
   }
   async batch(action: BatchAction, ids: readonly Id<'note'>[], revision: number) {
-    const ok = await this.save((v) => {
+    const label = {delete:'Eliminando notas…',move:'Moviendo notas…',pin:'Actualizando fijados…',tags:'Editando etiquetas…',stage:'Cambiando etapa editorial…'}[action.kind];
+    const ok = await this.save(label, (v) => {
       const selected = this.selection();
       if (ids.length !== selected.size || ids.some((id) => !selected.has(id)))
         throw Error('La selección cambió. Revisa las notas visibles.');
@@ -323,6 +326,7 @@ export class ExplorerStore {
   async newNote(folder = this.current().path, template: (typeof templates)[number] = templates[0]) {
     if (this.busy()) return;
     this.busy.set(true);
+    const finish = this.actions.begin('Creando nota…');
     try {
       const id = await this.notes.create(
         template.body ? template.label : 'Sin título',
@@ -333,9 +337,11 @@ export class ExplorerStore {
       else this.notice.set('No se pudo crear la nota.');
     } finally {
       this.busy.set(false);
+      finish();
     }
   }
   private async save(
+    label: string,
     transform: (vault: VaultSnapshot) => VaultSnapshot,
     revision = this.revision(),
   ): Promise<boolean> {
@@ -345,7 +351,7 @@ export class ExplorerStore {
       if (revision !== this.revision())
         throw Error('La bóveda cambió. Vuelve a abrir la acción antes de confirmar.');
       const next = transform(this.snapshot()),
-        result = await this.sync.save(next, revision);
+        result = await this.actions.run(label, () => this.sync.save(next, revision));
       if (!result.ok)
         throw Error(
           result.error.code === 'stale-revision'
@@ -362,15 +368,15 @@ export class ExplorerStore {
     }
   }
   preference(change: Pick<HubConfig, 'explorerView' | 'explorerSort'>) {
-    return this.save((v) => ({ ...v, config: { ...v.config, ...change } }));
+    return this.save('Actualizando vista…', (v) => ({ ...v, config: { ...v.config, ...change } }));
   }
   async addFolder(parent: string, name: string, revision: number) {
-    const ok = await this.save((v) => createFolder(v, parent, name), revision);
+    const ok = await this.save('Creando carpeta…', (v) => createFolder(v, parent, name), revision);
     if (ok) this.select(joinPath(parent, name.normalize('NFC')));
     return ok;
   }
   customize(path: string, meta: FolderMeta, revision: number) {
-    return this.save((v) => styleFolder(v, path, meta), revision);
+    return this.save('Editando carpeta…', (v) => styleFolder(v, path, meta), revision);
   }
   isPinned(item: ExplorerItem) {
     return item.kind === 'note'
@@ -379,6 +385,7 @@ export class ExplorerStore {
   }
   pin(item: ExplorerItem, revision = this.revision()) {
     return this.save(
+      this.isPinned(item) ? 'Desfijando…' : 'Fijando…',
       (v) =>
         item.kind === 'note'
           ? pinNote(v, item.id)
@@ -388,7 +395,7 @@ export class ExplorerStore {
   }
   async move(item: ExplorerItem, parent: string, name?: string, revision = this.revision()) {
     const old = this.pathOf(item);
-    const ok = await this.save((v) => relocate(v, item, parent, name, this.parser), revision);
+    const ok = await this.save(name === undefined ? 'Moviendo…' : 'Renombrando…', (v) => relocate(v, item, parent, name, this.parser), revision);
     if (ok && old !== undefined) {
       const dest =
         item.kind === 'folder' ? joinPath(parent, (name ?? leafName(old)).normalize('NFC')) : parent;
@@ -397,9 +404,9 @@ export class ExplorerStore {
     return ok;
   }
   async remove(item: ExplorerItem, revision: number) {
-    if (item.kind === 'note') return this.save((vault) => removeNotes(vault, new Set([item.id])), revision);
+    if (item.kind === 'note') return this.save('Eliminando nota…', (vault) => removeNotes(vault, new Set([item.id])), revision);
     const path = item.path;
-    const ok = await this.save((v) => removeFolder(v, path), revision);
+    const ok = await this.save('Eliminando carpeta…', (v) => removeFolder(v, path), revision);
     if (ok) this.select(parentOf(path));
     return ok;
   }

@@ -30,8 +30,9 @@ import { IconComponent } from '../../shared/ui/icon';
 import { textareaEdit, textareaText } from './markdown-insertion';
 import { MarkdownPreview } from './markdown-preview';
 import { VisualMarkdown, visualSchema } from './visual-markdown';
-import {VaultSyncService} from '../../core/services/vault-sync.service';
-import {imageHref} from '../../core/models/vault-image';
+import { VaultSyncService } from '../../core/services/vault-sync.service';
+import { imageHref } from '../../core/models/vault-image';
+import { ActionProgress } from '../../core/state/action-progress';
 
 @Component({
   selector: 'cv-visual-block',
@@ -109,8 +110,44 @@ export interface VisualEdit {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VisualEditor {
-  readonly path=input.required<string>();private readonly sync=inject(VaultSyncService);protected readonly imageError=signal('');
-  protected async insertImage(file?:File,at?:number){const view=this.view;if(!view||!file)return;const state=view.state,path=this.path(),owner=this.owner();this.imageError.set('');try{const img=await this.sync.stageImage(file);if(view.isDestroyed||view.state.doc!==state.doc||this.path()!==path||this.owner()!==owner)throw Error('La nota cambió. Repite la inserción.');const node=visualSchema.node('source_block',{source:`![${img.label}](${imageHref(img.path,path)})`});const tr=view.state.tr;if(at===undefined)tr.setSelection(state.selection);else tr.setSelection(Selection.near(tr.doc.resolve(at)));view.dispatch(tr.replaceSelectionWith(node).scrollIntoView());view.focus();}catch(error){this.imageError.set(error instanceof Error?error.message:'No se pudo guardar la imagen.');}}
+  private readonly actions = inject(ActionProgress);
+  readonly path = input.required<string>();
+  private readonly sync = inject(VaultSyncService);
+  protected readonly imageError = signal('');
+  protected async insertImage(file?: File, at?: number) {
+    const view = this.view;
+    if (!view || !file) return;
+    const state = view.state,
+      path = this.path(),
+      owner = this.owner();
+    this.imageError.set('');
+    return this.actions.run(
+      'Insertando imagen…',
+      async () => {
+        try {
+          const img = await this.sync.stageImage(file);
+          if (
+            view.isDestroyed ||
+            view.state.doc !== state.doc ||
+            this.path() !== path ||
+            this.owner() !== owner
+          )
+            throw Error('La nota cambió. Repite la inserción.');
+          const node = visualSchema.node('source_block', {
+            source: `![${img.label}](${imageHref(img.path, path)})`,
+          });
+          const tr = view.state.tr;
+          if (at === undefined) tr.setSelection(state.selection);
+          else tr.setSelection(Selection.near(tr.doc.resolve(at)));
+          view.dispatch(tr.replaceSelectionWith(node).scrollIntoView());
+          view.focus();
+        } catch (error) {
+          this.imageError.set(error instanceof Error ? error.message : 'No se pudo guardar la imagen.');
+        }
+      },
+      `visual:image:${owner}:${at ?? state.selection.from}:${file.name}:${file.size}`,
+    );
+  }
   readonly source = input.required<string>();
   readonly owner = input.required<Id<'note'>>();
   readonly changed = output<VisualEdit>();
@@ -196,14 +233,23 @@ export class VisualEditor {
           return false;
         },
         drop: (editor, event) => {
-          const file=event.dataTransfer?.files[0];if(file){event.preventDefault();void this.insertImage(file,editor.posAtCoords({left:event.clientX,top:event.clientY})?.pos);return true;}
+          const file = event.dataTransfer?.files[0];
+          if (file) {
+            event.preventDefault();
+            void this.insertImage(file, editor.posAtCoords({ left: event.clientX, top: event.clientY })?.pos);
+            return true;
+          }
           if (editor.dragging) return false;
           event.preventDefault();
           return true;
         },
       },
       handlePaste: (editor, event) => {
-        const file=event.clipboardData?.files[0];if(file){void this.insertImage(file);return true;}
+        const file = event.clipboardData?.files[0];
+        if (file) {
+          void this.insertImage(file);
+          return true;
+        }
         const value = event.clipboardData?.getData('text/plain');
         if (!value) return true;
         const lines = textareaText(value).split('\n');
@@ -259,10 +305,12 @@ export class VisualEditor {
     this.app.attachView(component.hostView);
     component.changeDetectorRef.detectChanges();
     const listener = component.instance.edit.subscribe(() => {
-      this.prepared = { view, position, node: current, trigger: dom.querySelector('button') };
-      this.blockError.set('');
-      this.draft.set(current.attrs['source']);
-      this.modal().nativeElement.showModal();
+      void this.actions.run('Editando bloque…', () => {
+        this.prepared = { view, position, node: current, trigger: dom.querySelector('button') };
+        this.blockError.set('');
+        this.draft.set(current.attrs['source']);
+        this.modal().nativeElement.showModal();
+      });
     });
     return {
       dom,
@@ -342,10 +390,12 @@ export class VisualEditor {
     const raw = textareaEdit(saved.node.attrs['source'], textareaText(this.draft()));
     this.close();
     if (raw === saved.node.attrs['source']) return;
-    const tr = view.state.tr;
-    if (raw) tr.setNodeMarkup(pos, undefined, { source: raw });
-    else tr.delete(pos, pos + saved.node.nodeSize);
-    view.dispatch(tr);
-    view.focus();
+    void this.actions.run(raw ? 'Guardando bloque…' : 'Eliminando bloque…', () => {
+      const tr = view.state.tr;
+      if (raw) tr.setNodeMarkup(pos, undefined, { source: raw });
+      else tr.delete(pos, pos + saved.node.nodeSize);
+      view.dispatch(tr);
+      view.focus();
+    });
   }
 }

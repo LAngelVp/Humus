@@ -141,4 +141,4 @@
   </div>
   }
 </fieldset>
-<p aria-live="polite" [class.problem]="error()">@if(busy()){<span class="action-spinner" aria-hidden="true"></span> }{{busy()?'Consultando GitHub…':message()}}</p>
+<p aria-live="polite" [class.problem]="error()">{{busy()?'Consultando GitHub…':message()}}</p>

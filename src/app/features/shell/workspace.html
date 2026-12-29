@@ -12,7 +12,7 @@
   </details>
   <div class="nav-tools">
     <button class="sync-indicator" [attr.data-sync]="sync.state().backend" (click)="settings($event)" [title]="sync.label()" [attr.aria-label]="'Sincronización: ' + sync.label()">
-      @if(sync.state().phase==='saving'){<i class="action-spinner" aria-hidden="true"></i>}@else if(sync.state().backend==='github'){<cv-icon [name]="sync.state().issue?.code==='github-offline'?'offline':sync.state().issue?'warning':'cloud'" [size]="16"/>}
+      @if(sync.state().backend==='github'){<cv-icon [name]="sync.state().issue?.code==='github-offline'?'offline':sync.state().issue?'warning':'cloud'" [size]="16"/>}
       @else{<i class="session-dot" [class.problem]="sync.state().issue !== null"></i>}@if(sync.state().backend==='github'){<small aria-hidden="true">GitHub</small>}<span>{{sync.label()}}</span></button>
     <cv-tool-buttons/>
     <button id="settings-button" class="icon-btn" type="button" title="Configuración" aria-label="Configuración" (click)="settings($event)"><cv-icon name="settings" /></button>
@@ -28,7 +28,7 @@
             <div class="hero-art" aria-hidden="true" [style.--drift]="(hero().animatedBackground && scroll.effectiveMotion() === 'full' ? scroll.progress() * 8 : 0) + 'px'"><img src="prints/liquid-crimson.png" alt="" fetchpriority="high"><span class="plate">FIG. 01 <b>/</b> LIQUID CRYSTAL</span></div>
             <div class="hero-copy"><span class="eyebrow hero-label"><i></i>CENTRO DE MANDO</span>
               <h1 id="hero-title">{{hero().title}}<span>.</span></h1><p>{{hero().subtitle}}</p>@if(hero().weeklyFocus){<p class="weekly">Enfoque semanal: {{hero().weeklyFocus}}</p>}
-              <div class="hero-actions"><button class="primary" [disabled]="!store.visible().includes('vault')" (click)="newNote()"><cv-icon name="plus" [size]="17"/>Nueva nota</button><button class="secondary" (click)="editingHero.set(!editingHero())">Editar cabecera</button>
+              <div class="hero-actions"><button class="primary" [disabled]="!store.visible().includes('vault')" (click)="newNote()"><cv-icon name="plus" [size]="17"/>Nueva nota</button><button class="secondary" (click)="toggleHero()">Editar cabecera</button>
                 @if(store.visible().includes('inspiration')){<a routerLink="/inspiracion">Guardar link <cv-icon name="external" [size]="15"/></a>}<button class="secondary" (click)="tools.open('capture',$event,true)">Captura por voz</button></div>
             </div>
           </div>

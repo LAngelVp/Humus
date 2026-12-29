@@ -1,12 +1,21 @@
-import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList,CdkDropListGroup } from '@angular/cdk/drag-drop';
-import { ChangeDetectionStrategy,Component,computed,inject,signal } from '@angular/core';
-import { ActivatedRoute,RouterLink } from '@angular/router';
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { parseISO } from 'date-fns';
-import { Id,PipelineItem,Stage,stages,uid } from '../../core/models/vault';
+import { Id, PipelineItem, Stage, stages, uid } from '../../core/models/vault';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
+import { ActionProgress } from '../../core/state/action-progress';
 import { PageHead } from '../../shared/ui/feature-page';
 import { IconComponent } from '../../shared/ui/icon';
-import { civil,daysFor,EditorialService,progress,stageNames,stepDate,validDay } from './editorial.service';
+import {
+  civil,
+  daysFor,
+  EditorialService,
+  progress,
+  stageNames,
+  stepDate,
+  validDay,
+} from './editorial.service';
 
 @Component({
   imports: [RouterLink, PageHead, IconComponent, CdkDrag, CdkDragHandle, CdkDropList, CdkDropListGroup],
@@ -15,6 +24,7 @@ import { civil,daysFor,EditorialService,progress,stageNames,stepDate,validDay } 
   styleUrl: './editorial.css',
 })
 export class Editorial {
+  private readonly actions = inject(ActionProgress);
   protected readonly sync = inject(VaultSyncService);
   protected readonly service = inject(EditorialService);
   private readonly route = inject(ActivatedRoute);
@@ -55,20 +65,28 @@ export class Editorial {
   });
   protected readonly weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   protected async create(input: HTMLInputElement) {
-    const id = await this.service.add(input.value);
+    const title = input.value;
+    if (!title.trim()) return;
+    const id = await this.actions.run(
+      'Creando pieza…',
+      () => this.service.add(title),
+      'piece:new:' + title.trim(),
+    );
     if (id) {
       input.value = '';
       this.selectedId.set(id);
     }
   }
   protected async remove(item: PipelineItem) {
+    const key = 'piece:delete:' + item.id;
     if (
+      this.actions.isPending(key) ||
       !window.confirm(
         `¿Eliminar «${item.title}» del tablero y del calendario, junto con sus tareas? La nota y el enlace vinculados se conservarán.`,
       )
     )
       return;
-    const result = await this.service.remove(item.id);
+    const result = await this.actions.run('Eliminando pieza…', () => this.service.remove(item.id), key);
     if (result.ok && this.selectedId() === item.id) this.selectedId.set(null);
     this.message.set(result.ok ? 'Pieza eliminada.' : 'No se pudo eliminar la pieza.');
   }
@@ -79,10 +97,24 @@ export class Editorial {
     this.cursor.set(stepDate(this.cursor(), this.view(), delta));
   }
   protected setView(calendarView: 'month' | 'week') {
-    void this.sync.edit((v) => ({ ...v, config: { ...v.config, calendarView } }));
+    void this.actions.run(
+      'Cambiando vista…',
+      () => this.sync.edit((v) => ({ ...v, config: { ...v.config, calendarView } })),
+      'calendar:view:' + calendarView,
+    );
+  }
+  protected edit(item: PipelineItem) {
+    void this.actions.run('Editando pieza…', () => this.selectedId.set(item.id));
+  }
+  protected move(id: Id<'piece'>, stage: Stage, position: number) {
+    return this.actions.run(
+      'Moviendo pieza…',
+      () => this.service.move(id, stage, position),
+      `piece:move:${id}:${stage}:${position}`,
+    );
   }
   protected drop(event: CdkDragDrop<Stage, Stage, Id<'piece'>>) {
-    void this.service.move(event.item.data, event.container.data, event.currentIndex);
+    void this.move(event.item.data, event.container.data, event.currentIndex);
   }
   protected async save(
     item: PipelineItem,
@@ -97,37 +129,65 @@ export class Editorial {
     const vault = this.sync.snapshot(),
       noteId = vault.notes.find((record) => record.id === note)?.id ?? null,
       inspirationId = vault.links.find((record) => record.id === link)?.id ?? null;
-    const res = await this.service.patch(item.id, {
-      title: title.trim(),
-      description,
-      scheduledFor: date || null,
-      noteId,
-      inspirationId,
-    });
-    if (res.ok && stage !== item.stage) await this.service.move(item.id, stage as Stage);
-    if (res.ok && date && this.calendar) this.setDate(date);
-    this.message.set(res.ok ? 'Pieza guardada.' : 'No guardado.');
+    return this.actions.run(
+      'Guardando pieza…',
+      async () => {
+        let res = await this.service.patch(item.id, {
+          title: title.trim(),
+          description,
+          scheduledFor: date || null,
+          noteId,
+          inspirationId,
+        });
+        if (res.ok && stage !== item.stage) res = await this.service.move(item.id, stage as Stage);
+        if (res.ok && date && this.calendar) this.setDate(date);
+        this.message.set(res.ok ? 'Pieza guardada.' : 'No guardado.');
+      },
+      'piece:save:' + item.id,
+    );
   }
   protected check(item: PipelineItem, id: Id<'check'>) {
-    void this.service.patch(item.id, {
-      checklist: item.checklist.map((task) => (task.id === id ? { ...task, done: !task.done } : task)),
-    });
+    void this.actions.run(
+      'Actualizando tarea…',
+      () =>
+        this.service.patch(item.id, {
+          checklist: item.checklist.map((task) => (task.id === id ? { ...task, done: !task.done } : task)),
+        }),
+      'task:check:' + id,
+    );
   }
   protected taskText(item: PipelineItem, id: Id<'check'>, value: string) {
     if (value.trim())
-      void this.service.patch(item.id, {
-        checklist: item.checklist.map((task) => (task.id === id ? { ...task, text: value.trim() } : task)),
-      });
+      void this.actions.run(
+        'Editando tarea…',
+        () =>
+          this.service.patch(item.id, {
+            checklist: item.checklist.map((task) =>
+              task.id === id ? { ...task, text: value.trim() } : task,
+            ),
+          }),
+        'task:text:' + id + ':' + value,
+      );
   }
-  protected addTask(item: PipelineItem, input: HTMLInputElement) {
-    if (input.value.trim()) {
-      void this.service.patch(item.id, {
-        checklist: [...item.checklist, { id: uid<'check'>(), text: input.value.trim(), done: false }],
-      });
-      input.value = '';
+  protected async addTask(item: PipelineItem, input: HTMLInputElement) {
+    const text = input.value.trim();
+    if (text) {
+      const result = await this.actions.run(
+        'Añadiendo tarea…',
+        () =>
+          this.service.patch(item.id, {
+            checklist: [...item.checklist, { id: uid<'check'>(), text, done: false }],
+          }),
+        'task:new:' + item.id + ':' + text,
+      );
+      if (result.ok && input.value.trim() === text) input.value = '';
     }
   }
   protected removeTask(item: PipelineItem, id: Id<'check'>) {
-    void this.service.patch(item.id, { checklist: item.checklist.filter((task) => task.id !== id) });
+    void this.actions.run(
+      'Eliminando tarea…',
+      () => this.service.patch(item.id, { checklist: item.checklist.filter((task) => task.id !== id) }),
+      'task:delete:' + id,
+    );
   }
 }

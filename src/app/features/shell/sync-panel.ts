@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Preview, SyncCode, SyncResult, VaultSyncService } from '../../core/services/vault-sync.service';
 import { githubMessages } from '../../core/models/github-sync';
+import { ActionProgress } from '../../core/state/action-progress';
 
 export const syncMessages: Record<SyncCode, string> = {
   ...githubMessages,
@@ -83,6 +84,8 @@ export const syncMessages: Record<SyncCode, string> = {
   `,
 })
 export class SyncPanel {
+  private readonly actions=inject(ActionProgress);
+  private readonly labels={ 'Vincular carpeta':'Abriendo carpeta…','Importar JSON':'Leyendo respaldo…','Actualizar carpeta':'Actualizando carpeta…','Reautorizar carpeta':'Reautorizando carpeta…','Resolver conflicto':'Resolviendo conflicto…',Confirmar:'Vinculando carpeta…',Desvincular:'Desvinculando carpeta…' } as const;
   protected readonly sync = inject(VaultSyncService);
   protected readonly preview = signal<Preview | null>(null);
   protected readonly message = signal('');
@@ -90,12 +93,12 @@ export class SyncPanel {
   protected readonly messages = syncMessages;
   protected readonly busy = signal('');
   protected readonly remember = signal(true);
-  private async run(label: string, work: () => Promise<void>) {
+  private async run(label: keyof typeof this.labels, work: () => Promise<void>) {
     if (this.busy()) return;
     this.busy.set(label);
     this.message.set('');
     try {
-      await work();
+      await this.actions.run(label==='Confirmar' && this.preview()?.kind==='backup'?'Restaurando respaldo…':this.labels[label], work);
     } catch {
       this.message.set(syncMessages.io);
     } finally {
@@ -167,6 +170,9 @@ export class SyncPanel {
       void this.run('Desvincular', async () => this.report(await this.sync.disconnectFolder()));
   }
   download() {
+    void this.actions.run('Preparando respaldo…', () => this.exportFile(), 'backup:export');
+  }
+  private exportFile() {
     const backup = this.sync.exportBackup();
     if (!backup.ok) {
       this.message.set(syncMessages[backup.error.code]);

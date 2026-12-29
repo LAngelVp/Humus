@@ -73,10 +73,10 @@
     <button
       class="primary"
       data-clock-action
-      (click)="timer.timer().clock.status==='running'?timer.pause():timer.start()"
+      (click)="clock(timer.timer().clock.status==='running'?'pause':'start')"
     >
       {{timer.timer().clock.status==='running'?'Pausar':timer.timer().clock.status==='paused'?'Reanudar':'Iniciar'}}</button
-    ><button class="secondary" (click)="timer.reset()">Restablecer</button>
+    ><button class="secondary" (click)="clock('reset')">Restablecer</button>
   </div>
   <p>{{timer.timer().completedFocusIds.length}} sprints completados</p>
   }

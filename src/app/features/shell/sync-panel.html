@@ -104,7 +104,7 @@
 </fieldset>
 <p aria-live="polite">
   @if (busy()) {
-    <span class="action-spinner" aria-hidden="true"></span> {{ busy() }}…
+    {{ busy() }}…
   } @else {
     {{ message() }}
   }

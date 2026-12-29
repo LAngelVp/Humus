@@ -10,6 +10,7 @@ import {
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { HookItem, now, uid } from '../../core/models/vault';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
+import { ActionProgress } from '../../core/state/action-progress';
 import { PageHead } from '../../shared/ui/feature-page';
 import { IconComponent } from '../../shared/ui/icon';
 import { ClipboardService } from './clipboard.service';
@@ -44,6 +45,7 @@ import { ClipboardService } from './clipboard.service';
   `,
 })
 export class Resources {
+  private readonly actions = inject(ActionProgress);
   private readonly sync = inject(VaultSyncService);
   private readonly clipboard = inject(ClipboardService);
   protected readonly categories = [
@@ -72,6 +74,9 @@ export class Resources {
     this.category.set(category);
   }
   protected begin(item: HookItem) {
+    void this.actions.run('Editando recurso…', () => this.openEditor(item));
+  }
+  private openEditor(item: HookItem) {
     this.editing.set({ item, revision: this.sync.state().revision });
     this.name.setValue(item.title);
     this.text.setValue(item.content);
@@ -87,44 +92,67 @@ export class Resources {
       content = this.text.value,
       edit = this.editing();
     if (!title || !content.trim()) return;
-    const time = now(),
-      changes = { title, content, updatedAt: time, category: edit ? this.targetCategory() : this.category() };
-    const vault = this.sync.snapshot();
-    const result = edit
-      ? await this.sync.save(
-          {
-            ...vault,
-            hooks: vault.hooks.map((item) => (item.id === edit.item.id ? { ...item, ...changes } : item)),
-          },
-          edit.revision,
-        )
-      : await this.sync.edit((current) => ({
-          ...current,
-          hooks: [...current.hooks, { ...changes, id: uid<'resource'>(), createdAt: time }],
-        }));
-    if (result.ok) {
-      this.category.set(changes.category);
-      this.reset();
-    }
-    this.message.set(
-      result.ok
-        ? edit
-          ? 'Recurso actualizado.'
-          : 'Recurso creado.'
-        : 'No guardado. Revisa la versión del recurso.',
+    return this.actions.run(
+      edit ? 'Guardando recurso…' : 'Creando recurso…',
+      async () => {
+        const time = now(),
+          changes = {
+            title,
+            content,
+            updatedAt: time,
+            category: edit ? this.targetCategory() : this.category(),
+          };
+        const vault = this.sync.snapshot();
+        const result = edit
+          ? await this.sync.save(
+              {
+                ...vault,
+                hooks: vault.hooks.map((item) => (item.id === edit.item.id ? { ...item, ...changes } : item)),
+              },
+              edit.revision,
+            )
+          : await this.sync.edit((current) => ({
+              ...current,
+              hooks: [...current.hooks, { ...changes, id: uid<'resource'>(), createdAt: time }],
+            }));
+        if (result.ok) {
+          this.category.set(changes.category);
+          this.reset();
+        }
+        this.message.set(
+          result.ok
+            ? edit
+              ? 'Recurso actualizado.'
+              : 'Recurso creado.'
+            : 'No guardado. Revisa la versión del recurso.',
+        );
+      },
+      'resource:save:' + (edit?.item.id ?? 'new'),
     );
   }
   protected async remove(item: HookItem) {
-    if (!window.confirm(`¿Eliminar el recurso «${item.title}»?`)) return;
-    const result = await this.sync.edit((vault) => ({
-      ...vault,
-      hooks: vault.hooks.filter((record) => record.id !== item.id),
-    }));
+    const key = 'resource:delete:' + item.id;
+    if (this.actions.isPending(key) || !window.confirm(`¿Eliminar el recurso «${item.title}»?`)) return;
+    const result = await this.actions.run(
+      'Eliminando recurso…',
+      () =>
+        this.sync.edit((vault) => ({
+          ...vault,
+          hooks: vault.hooks.filter((record) => record.id !== item.id),
+        })),
+      key,
+    );
     if (result.ok && this.editing()?.item.id === item.id) this.reset();
     this.message.set(result.ok ? 'Recurso eliminado.' : 'No se pudo eliminar el recurso.');
   }
   protected async copy(item: HookItem, element: HTMLElement) {
-    if (await this.clipboard.copy(item.content)) {
+    if (
+      await this.actions.run(
+        'Copiando recurso…',
+        () => this.clipboard.copy(item.content),
+        'resource:copy:' + item.id,
+      )
+    ) {
       this.message.set('Copiado al portapapeles.');
       return;
     }
