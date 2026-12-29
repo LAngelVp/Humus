@@ -1,5 +1,7 @@
 import { expect,test } from '@playwright/test';
 
+test.use({serviceWorkers:'block'});
+
 test('previews bajo clic, duplicados, colecciones y carrusel persistente',async({page})=>{
   await page.route('https://i.ytimg.com/**',route=>route.fulfill({path:'public/prints/inspiration.png',contentType:'image/png'}));
   let requested=0;await page.route('https://www.youtube-nocookie.com/**',route=>{requested++;return route.abort();});
@@ -14,7 +16,7 @@ test('previews bajo clic, duplicados, colecciones y carrusel persistente',async(
 test('crea las cuatro categorías y permite copiar manualmente ante denegación',async({page})=>{
   await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new DOMException('denegado','NotAllowedError');}}}));await page.goto('/recursos');
   for(const name of ['Hooks','CTAs','Miniaturas','Hashtags']){await page.getByRole('button',{name,exact:true}).click();await page.getByRole('textbox',{name:'Nombre del recurso'}).fill(name+' local');await page.getByRole('textbox',{name:'Contenido'}).fill('Línea uno\nLínea dos');await page.getByRole('button',{name:'Crear recurso'}).click();await expect(page.locator('.record-list strong')).toHaveText(name+' local');}
-  await page.getByRole('button',{name:'Copiar',exact:true}).click();await expect(page.getByRole('status')).toContainText('copia manual');expect(await page.evaluate(()=>getSelection()?.toString())).toBe('Línea uno\nLínea dos');
+  await page.getByRole('button',{name:'Copiar',exact:true}).click();await expect(page.getByRole('main').getByRole('status')).toContainText('copia manual');expect(await page.evaluate(()=>getSelection()?.toString())).toBe('Línea uno\nLínea dos');
 });
 
 test('tablero y calendario comparten ID, vínculos, progreso y día civil',async({page},info)=>{

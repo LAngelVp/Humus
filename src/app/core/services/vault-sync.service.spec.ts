@@ -58,4 +58,10 @@ describe('VaultSyncService',()=>{
     const id=service.snapshot().vaultId;io.pick=async()=>{throw new DOMException('cancelado','AbortError');};expect((await service.previewFolder())).toMatchObject({ok:false,error:{code:'cancelled'}});
     io.pick=undefined;boot();expect(await service.previewFolder()).toMatchObject({ok:false,error:{code:'unavailable'}});expect(service.snapshot().vaultId).toBe(id);
   });
+  it('un reintento idéntico requiere durabilidad y nunca anuncia guardado al fallar ambas capas',async()=>{
+    const note=newNote('Inbox/Pendiente.md','Pendiente');quota=true;expect((await service.edit(v=>({...v,notes:[note]}))).ok).toBe(false);const revision=service.state().revision;
+    expect((await service.save(service.snapshot(),revision)).ok).toBe(false);quota=false;unwrap(await service.save(service.snapshot(),revision));expect(JSON.parse(local!).snapshot.notes[0].id).toBe(note.id);expect(service.state().revision).toBe(revision);
+    await connect();quota=true;deny=note.path;expect((await service.edit(v=>({...v,notes:[{...v.notes[0],markdown:'No perder'}]}))).ok).toBe(false);expect(service.label()).toBe('No guardado');expect(JSON.parse(await unwrap(service.exportBackup()).text()).snapshot.notes[0].markdown).toBe('No perder');
+    deny=null;unwrap(await service.save(service.snapshot(),service.state().revision));expect(files.get(note.path)).toContain('No perder');
+  });
 });

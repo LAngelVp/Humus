@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/@angular/service-worker/config/schema.json",
+  "index": "/index.html",
+  "assetGroups": [
+    {
+      "name": "aplicacion",
+      "installMode": "prefetch",
+      "updateMode": "prefetch",
+      "resources": { "files": ["/index.html", "/*.css", "/*.js", "/vault.svg", "/prints/*.png", "/media/*.woff2"] }
+    }
+  ],
+  "dataGroups": []
+}

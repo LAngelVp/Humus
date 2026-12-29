@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy,Component,computed,inject,signal } from '@angular/core';
+import { ChangeDetectionStrategy,Component,computed,effect,inject,signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { Id, InspirationLink,Platform } from '../../core/models/vault';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
@@ -11,6 +12,8 @@ export class Hub {
   protected readonly sync=inject(VaultSyncService);protected readonly service=inject(CurationService);private readonly route=inject(ActivatedRoute);
   protected readonly raw=signal('');protected readonly detected=computed(()=>classify(this.raw()));protected readonly platform=signal('');protected readonly collection=signal('');protected readonly favorites=signal(false);protected readonly message=signal('');
   protected readonly names=platforms;protected readonly platforms=Object.keys(platforms) as Platform[];protected readonly selectedId=signal<string|null>(this.route.snapshot.queryParamMap.get('enlace'));
+  private readonly params=toSignal(this.route.queryParamMap,{requireSync:true});
+  constructor(){effect(()=>{const id=this.params().get('enlace');if(id)this.selectedId.set(id);});}
   protected readonly selected=computed(()=>this.sync.snapshot().links.filter(item=>item.id===this.selectedId()));protected readonly view=computed(()=>this.sync.snapshot().config.inspirationView);
   protected readonly filtered=computed(()=>this.sync.snapshot().links.filter(item=>(!this.platform()||item.platform===this.platform())&&(!this.collection()||item.collectionIds.some(id=>id===this.collection()))&&(!this.favorites()||item.favorite)));
   protected async add(){const result=await this.service.add(this.raw());if(!result){this.message.set('No se pudo guardar la URL.');return;}this.selectedId.set(result.id);this.raw.set('');this.message.set(result.duplicate?'Ya existe. Ficha abierta.':'Enlace guardado.');}

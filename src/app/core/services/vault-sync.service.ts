@@ -49,6 +49,7 @@ export class VaultSyncService {
   private journal = blank(); private folder?:VaultFolder; private ticket?:Ticket;
   private seen = new Map<string,string|null>(); private stamp:number|null=null; private storedVault:string|null=null;
   private chain:Promise<unknown>=Promise.resolve(); private queued=0; private initialized=false; private corrupt=false;
+  private unsaved=false;
   constructor() {
     void this.initialize();
     const focus=()=>{void this.refresh();}, storage=(event:StorageEvent)=>{if(event.key===LOCAL_KEY)void this.refresh();};
@@ -73,7 +74,7 @@ export class VaultSyncService {
   }
   private load(raw:string):void {
     const record=envelope.parse(JSON.parse(raw));if(record.journal.owner && record.journal.owner!==record.snapshot.vaultId)throw Error('invalid-data');
-    this.journal=record.journal;this.data.set(record.snapshot);this.stamp=record.revision;this.storedVault=record.snapshot.vaultId;
+    this.journal=record.journal;this.data.set(record.snapshot);this.stamp=record.revision;this.storedVault=record.snapshot.vaultId;this.unsaved=false;
     this.patch({revision:record.revision,backend:this.folder?'folder':'local',phase:this.journal.pending.length?'pending':'ready',issue:null});
   }
   private assertCurrent():void {
@@ -82,7 +83,7 @@ export class VaultSyncService {
     const disk=JSON.parse(raw);if(disk.revision!==this.stamp || disk.snapshot?.vaultId!==this.storedVault)throw Error('stale-revision');
   }
   private persist(snapshot=this.snapshot(),revision=this.state().revision,journal=this.journal):void {
-    this.io.put(JSON.stringify({snapshot,revision,journal}));this.stamp=revision;this.storedVault=snapshot.vaultId;this.patch({lastLocalSaveAt:now()});
+    this.io.put(JSON.stringify({snapshot,revision,journal}));this.stamp=revision;this.storedVault=snapshot.vaultId;this.unsaved=false;this.patch({lastLocalSaveAt:now()});
   }
   edit(change:(vault:VaultSnapshot)=>VaultSnapshot):Promise<SyncResult> {return this.submit(()=>this.apply(change(this.snapshot()),this.state().revision));}
   save(next:VaultSnapshot,expectedRevision:number):Promise<SyncResult>{return this.submit(()=>this.apply(next,expectedRevision));}
@@ -90,15 +91,15 @@ export class VaultSyncService {
   private async apply(next:VaultSnapshot,revision:number):Promise<SyncResult> {
     if(revision!==this.state().revision || next.vaultId!==this.snapshot().vaultId)return fail('stale-revision');
     try {this.assertCurrent();}catch(error){if(!['quota','permission'].includes(codeOf(error)))return this.problem(error);}
-    const vault=snapshotSchema.parse(next),old=this.snapshot();if(same(old,vault))return success(undefined);
+    const vault=snapshotSchema.parse(next),old=this.snapshot(),changed=!same(old,vault);if(!changed&&!this.unsaved&&this.state().backend!=='memory')return success(undefined);
     if(this.journal.owner===vault.vaultId){
       const dirty=new Set(this.journal.pending);
       for(const path of new Set([...old.notes,...vault.notes].map(item=>item.path)))if(!same(old.notes.find(item=>item.path===path),vault.notes.find(item=>item.path===path)))dirty.add(path);
       if(!same(diskOf(old),diskOf(vault)))dirty.add(catalogPath);this.journal={...this.journal,pending:[...dirty]};
     }
-    this.data.set(vault);this.patch({revision:revision+1,phase:'saving',issue:null});
+    this.unsaved=true;this.data.set(vault);this.patch({revision:revision+Number(changed),phase:'saving',issue:null});
     let local=true;try{this.persist();}catch(error){local=false;this.problem(error);}
-    if(this.folder){const issue=this.state().issue;const disk=await this.reconcile().catch(error=>this.problem(error));if(!local&&disk.ok&&issue)this.patch({issue});return local?success(undefined):disk;}
+    if(this.folder){const issue=this.state().issue;const disk=await this.reconcile().catch(error=>this.problem(error));if(!local&&disk.ok&&issue)this.patch({issue});if(!local&&!disk.ok&&this.unsaved)this.patch({phase:'error',issue:disk.error});return local||!this.unsaved?success(undefined):disk;}
     if(!local){this.patch({backend:'memory',phase:'error'});return fail(this.state().issue?.code??'io');}
     this.patch({backend:'local',phase:this.journal.pending.length?'pending':'ready'});return success(undefined);
   }
@@ -143,7 +144,7 @@ export class VaultSyncService {
   });}
   refresh():Promise<SyncResult>{return this.queue(async()=>{
     const raw=this.io.get();if(raw && (JSON.parse(raw).revision!==this.stamp || JSON.parse(raw).snapshot.vaultId!==this.storedVault)){
-      if(this.state().phase==='error' && this.state().issue?.code==='quota')return fail('stale-revision');
+      if(this.unsaved)return fail('stale-revision');
       if(JSON.parse(raw).snapshot.vaultId!==this.snapshot().vaultId)this.folder=undefined;this.load(raw);
     }return this.folder?this.reconcile():success(undefined);
   });}
@@ -181,6 +182,6 @@ export class VaultSyncService {
       this.journal.pending=this.journal.pending.filter(item=>item!==path);checkpoint();
     }
     const base:Record<string,string>={};for(const [path,value]of merged)base[path]=(await digest(value))!;this.journal.base=base;checkpoint();
-    this.patch({backend:'folder',phase:'ready',permission:'granted',lastFolderWriteAt:pending.size?now():this.state().lastFolderWriteAt,issue:localIssue});return success(undefined);
+    this.unsaved=false;this.patch({backend:'folder',phase:'ready',permission:'granted',lastFolderWriteAt:pending.size?now():this.state().lastFolderWriteAt,issue:localIssue});return success(undefined);
   }
 }

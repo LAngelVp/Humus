@@ -1,0 +1,84 @@
+<dialog
+  #dialog
+  data-native-scroll
+  aria-labelledby="global-title"
+  (cancel)="close($event)"
+  (keydown.escape)="close($event)"
+>
+  <header>
+    <h2 id="global-title">
+      {{mode()==='palette'?'Paleta de comandos':mode()==='capture'?'Captura rápida':'Pomodoro'}}
+    </h2>
+    <button class="icon-btn" aria-label="Cerrar herramienta" title="Cerrar" (click)="close()">
+      <cv-icon name="close" />
+    </button>
+  </header>
+  @if(mode()==='palette'){<label class="field"
+    >Buscar en la bóveda<input
+      #search
+      role="combobox"
+      aria-autocomplete="list"
+      aria-expanded="true"
+      aria-controls="command-options"
+      [attr.aria-activedescendant]="results().length?'cmd-'+index():null"
+      [value]="query()"
+      (input)="search.value!==query() && this.search(search.value)"
+      (keydown)="key($event)"
+  /></label>
+  @if(pending();as dest){
+  <p>La sección de «{{dest.label}}» está oculta.</p>
+  <div class="workbar">
+    <button class="primary" (click)="execute(dest,true)">Habilitar y abrir</button
+    ><button class="secondary" (click)="pending.set(null)">Volver</button>
+  </div>
+  }
+  <div id="command-options" role="listbox" aria-label="Resultados">
+    @for(item of results();track item.key;let idx=$index){<button
+      role="option"
+      [id]="'cmd-'+idx"
+      [attr.aria-selected]="idx===index()"
+      (click)="execute(item)"
+    >
+      <span>{{item.label}}</span><small>{{item.group}}{{hidden(item)?' · Oculto':''}}</small></button
+    >}@empty{
+    <p>Sin resultados.</p>
+    }
+  </div>
+  }@else if(mode()==='capture'){<label class="field"
+    >Título de captura<input #name [value]="title()" (input)="title.set(name.value)" /></label
+  ><label class="field"
+    >Idea para Inbox<textarea #draft rows="6" [value]="text()" (input)="text.set(draft.value)"></textarea>
+  </label>
+  <div class="workbar">
+    <button class="secondary" data-mic [disabled]="speech.status()==='unsupported'" (click)="mic()">
+      {{speech.status()==='listening'||speech.status()==='requesting'?'Detener dictado':'Dictar por voz'}}</button
+    ><span role="status">{{listenLabel()}}</span>
+  </div>
+  @if(speech.interimText()){
+  <p aria-live="polite">{{speech.interimText()}}</p>
+  }<small>El servicio de voz del navegador puede usar la red. Crimson Vault no guarda audio.</small>
+  <div class="workbar">
+    <button
+      class="primary"
+      [disabled]="busy()||(!text().trim()&&!title().trim()&&!speech.interimText())"
+      (click)="capture()"
+    >
+      Guardar en Inbox</button
+    ><button class="secondary" (click)="close()">Cancelar</button>
+  </div>
+  }@else{
+  <p>{{timer.timer().period==='focus'?'Concentración':'Descanso'}}</p>
+  <output class="clock-display" aria-live="off">{{timer.display()}}</output>
+  <div class="workbar">
+    <button
+      class="primary"
+      data-clock-action
+      (click)="timer.timer().clock.status==='running'?timer.pause():timer.start()"
+    >
+      {{timer.timer().clock.status==='running'?'Pausar':timer.timer().clock.status==='paused'?'Reanudar':'Iniciar'}}</button
+    ><button class="secondary" (click)="timer.reset()">Restablecer</button>
+  </div>
+  <p>{{timer.timer().completedFocusIds.length}} sprints completados</p>
+  }
+</dialog>
+<span class="sr-only" role="status">{{notice()}}</span>

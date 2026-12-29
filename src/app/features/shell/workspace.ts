@@ -5,18 +5,21 @@ import { ThemeService } from '../../core/services/theme.service';
 import { VaultSyncService } from '../../core/services/vault-sync.service';
 import { NotesService } from '../../core/services/notes.service';
 import { Router,RouterLink } from '@angular/router';
+import { ToolButtons } from '../../shared/ui/tool-buttons';
+import { GlobalTools } from '../../core/state/global-tools';
 import { ShellConfigStore } from '../../core/state/shell-config.store';
 import { RevealDirective } from '../../shared/directives/reveal';
 import { IconComponent } from '../../shared/ui/icon';
 import { SettingsPanel } from './settings-panel';
 
-@Component({ selector: 'cv-workspace', imports: [IconComponent, SettingsPanel, RevealDirective,RouterLink],
+@Component({ selector: 'cv-workspace', imports: [IconComponent, SettingsPanel, RevealDirective,RouterLink,ToolButtons],
   changeDetection: ChangeDetectionStrategy.OnPush, templateUrl: './workspace.html', styleUrl: './workspace.css' })
 export class Workspace {
   protected readonly store = inject(ShellConfigStore);
   protected readonly theme = inject(ThemeService);
   protected readonly sync = inject(VaultSyncService);
   protected readonly notes=inject(NotesService);private readonly router=inject(Router);
+  protected readonly tools=inject(GlobalTools);
   protected readonly destinations={vault:'/boveda',inspiration:'/inspiracion',resources:'/recursos',pipeline:'/pipeline'} as const;
   protected readonly editingHero=signal(false);protected readonly hero=computed(()=>this.sync.snapshot().config.hero);
   protected async newNote(){const id=await this.notes.create();if(id)await this.router.navigate(['/notas',id]);}

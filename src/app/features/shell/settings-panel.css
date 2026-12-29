@@ -23,3 +23,4 @@ input[type=range] { width:100%; height:36px; accent-color:var(--accent-secondary
 .switch[aria-checked=true] span { background:var(--accent-secondary); border-color:var(--accent-secondary); }.switch[aria-checked=true] span:before { background:#111; left:16px; }
 .cdk-drag-placeholder { opacity:.25; }.cdk-drag-preview { padding-inline:4px; border:1px solid var(--accent-secondary); }
 @media(pointer:coarse) { .step { width:44px; } }.muted { display:block; margin-top:8px; color:var(--text-secondary); }
+@media(max-width:335px){.panel-heading{padding:10px 6px}.panel-heading h2{font-size:18px}.panel-body{padding:0 8px 18px}.preset-grid,.theme-options,.motion-options{grid-template-columns:1fr}.section-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}.row-name{grid-column:2/-1;overflow-wrap:anywhere}.step,.switch{justify-self:center}.panel-heading .eyebrow{font-size:8px}}

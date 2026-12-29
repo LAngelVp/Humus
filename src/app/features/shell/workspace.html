@@ -12,9 +12,7 @@
   </details>
   <div class="nav-tools">
     <button class="sync-indicator" (click)="settings($event)" [title]="sync.label()" [attr.aria-label]="'Sincronización: ' + sync.label()"><i class="session-dot" [class.problem]="sync.state().issue !== null"></i><span>{{sync.label()}}</span></button>
-    <button class="icon-btn future" disabled aria-label="Búsqueda, disponible en fase 5" title="Búsqueda · Fase 5"><cv-icon name="search" /></button>
-    <button class="icon-btn future" disabled aria-label="Pomodoro, disponible en fase 5" title="Pomodoro · Fase 5"><cv-icon name="timer" /></button>
-    <button class="capture future" disabled aria-label="Capturar, disponible en fase 5" title="Capturar · Fase 5"><cv-icon name="plus" [size]="15" /><span>Capturar</span></button>
+    <cv-tool-buttons/>
     <button id="settings-button" class="icon-btn" type="button" title="Configuración" aria-label="Configuración" (click)="settings($event)"><cv-icon name="settings" /></button>
   </div>
 </header>
@@ -29,7 +27,7 @@
             <div class="hero-copy"><span class="eyebrow hero-label"><i></i>CENTRO DE MANDO</span>
               <h1 id="hero-title">{{hero().title}}<span>.</span></h1><p>{{hero().subtitle}}</p>@if(hero().weeklyFocus){<p class="weekly">Enfoque semanal: {{hero().weeklyFocus}}</p>}
               <div class="hero-actions"><button class="primary" [disabled]="!store.visible().includes('vault')" (click)="newNote()"><cv-icon name="plus" [size]="17"/>Nueva nota</button><button class="secondary" (click)="editingHero.set(!editingHero())">Editar cabecera</button>
-                @if(store.visible().includes('inspiration')){<a routerLink="/inspiracion">Guardar link <cv-icon name="external" [size]="15"/></a>}</div>
+                @if(store.visible().includes('inspiration')){<a routerLink="/inspiracion">Guardar link <cv-icon name="external" [size]="15"/></a>}<button class="secondary" (click)="tools.open('capture',$event,true)">Captura por voz</button></div>
             </div>
           </div>
           @if(editingHero()){<form class="workbar" (submit)="$event.preventDefault();setHero(heroName.value,sub.value,focus.value,ambient.checked)"><label>Título del centro<input #heroName required maxlength="90" [value]="hero().title"></label><label>Subtítulo<input #sub [value]="hero().subtitle"></label><label>Enfoque semanal<input #focus [value]="hero().weeklyFocus"></label><label><input #ambient type="checkbox" [checked]="hero().animatedBackground"> Fondo animado</label><button class="primary">Guardar cabecera</button></form>}

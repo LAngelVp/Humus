@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-@Component({selector:'cv-page-head',imports:[RouterLink],changeDetection:ChangeDetectionStrategy.OnPush,template:`<header class="feature-head"><a routerLink="/" class="feature-brand"><img src="vault.svg" alt="" width="28" height="28">Crimson Vault</a><span>{{section()}}</span><a routerLink="/">Centro de mando</a></header>`})
+import { ToolButtons } from './tool-buttons';
+@Component({selector:'cv-page-head',imports:[RouterLink,ToolButtons],changeDetection:ChangeDetectionStrategy.OnPush,template:`<header class="feature-head"><a routerLink="/" class="feature-brand"><img src="vault.svg" alt="" width="28" height="28">Crimson Vault</a><span>{{section()}}</span><a routerLink="/">Centro de mando</a><cv-tool-buttons/></header>`})
 export class PageHead { readonly section=input.required<string>(); }
 @Component({imports:[PageHead,RouterLink],changeDetection:ChangeDetectionStrategy.OnPush,template:`<main class="feature-page"><cv-page-head section="Espacio personal"/><h1>Destino no disponible</h1><p>El elemento no existe o su módulo está oculto.</p><a class="secondary" routerLink="/">Volver al dashboard</a></main>`})
 export class UnavailablePage {}
