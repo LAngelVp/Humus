@@ -150,20 +150,6 @@
   margin: 15px 0;
   align-items: end;
 }
-.content-tools label {
-  display: grid;
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-.content-tools select {
-  background: var(--bg-surface);
-  min-height: 32px;
-  padding: 4px 6px;
-  border-radius: 4px;
-  color: var(--text-primary);
-  max-width: 100%;
-  font-size: 13px;
-}
 .segmented button {
   display: flex;
   gap: 6px;
@@ -197,6 +183,10 @@
 }
 .templates button:hover {
   background: var(--accent-wash);
+}
+@media (pointer: coarse) {
+  .templates button { min-block-size: 44px; }
+  .tree-search input { font-size: 16px; }
 }
 .vault-empty {
   position: relative;

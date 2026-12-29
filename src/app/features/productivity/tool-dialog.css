@@ -17,6 +17,13 @@ dialog {
 dialog::backdrop {
   background: #000a;
 }
+dialog[open]:has(#command-options) {
+  display: flex;
+  flex-direction: column;
+}
+dialog:has(#command-options) > :not(#command-options) {
+  flex-shrink: 0;
+}
 header {
   display: flex;
   align-items: center;
@@ -30,8 +37,12 @@ h2 {
   margin-bottom: 12px;
 }
 #command-options {
+  min-block-size: 44px;
   max-height: 45dvh;
+  padding: 5px;
+  scroll-padding: 5px;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 #command-options button {
   display: flex;
@@ -57,4 +68,8 @@ small {
 }
 p {
   margin: 8px 0;
+}
+@media (max-height: 450px) {
+  dialog { max-block-size: calc(100dvh - 16px); padding: 12px; }
+  header { margin-block-end: 6px; }
 }

@@ -6,6 +6,7 @@
 }
 .cv-markdown-preview .md-table-scroll {
   overflow: auto;
+  overscroll-behavior-inline: contain;
   max-width: 100%;
   margin: 0.65em 0;
 }
@@ -17,7 +18,7 @@
 .cv-markdown-preview :is(th, td) {
   border: 1px solid var(--line);
   padding: 0.35em 0.65em;
-  min-width: 3ch;
+  min-width: 8ch;
   text-align: left;
 }
 .cv-markdown-preview th {

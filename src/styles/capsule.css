@@ -16,6 +16,7 @@
   .desktop-nav { display:none; }.mobile-nav { display:block; position:relative; margin-left:auto; }
   .mobile-nav summary { list-style:none; width:44px; height:44px; justify-content:center; border-radius:50%; }.mobile-nav summary::-webkit-details-marker { display:none; }
   .mobile-nav nav { display:grid; position:absolute; top:52px; right:0; width:180px; padding:5px; border:1px solid var(--line); background:var(--bg-surface); border-radius:8px; box-shadow:var(--shadow-nav); }
+  .mobile-nav nav { max-block-size:calc(100dvh - var(--menu-clearance,88px) - env(safe-area-inset-bottom,0px)); overflow-y:auto; overscroll-behavior:contain; }
   .mobile-nav a,.mobile-nav nav span { display:flex; gap:12px; align-items:center; font-size:14px; padding:0 12px; min-height:44px; border-radius:4px; }
 }
 @media(max-width:600px) {
@@ -27,6 +28,7 @@
   .sync-indicator { min-width:44px;justify-content:center; }
 }
 @media(max-width:335px) {
+  .capsule { --menu-clearance:112px; }
   .capsule { display:grid;grid-template-columns:minmax(0,1fr) repeat(3,44px);grid-template-areas:'brand sync menu settings' 'tools tools tools tools';padding:2px;border-radius:8px; }
   .capsule .brand{grid-area:brand;min-width:0}.capsule .brand img{max-width:100%}.capsule .mobile-nav{grid-area:menu;margin:0}.capsule .nav-tools{display:contents}.capsule .sync-indicator{grid-area:sync}.capsule .global-buttons{grid-area:tools;justify-content:space-around}.capsule #settings-button{grid-area:settings}
   .mobile-nav nav{position:fixed;top:100%;left:0;right:0;width:auto}.destination,#main{scroll-margin-top:114px}#main.canvas-wrap{padding-top:120px}

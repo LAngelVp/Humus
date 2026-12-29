@@ -64,6 +64,189 @@ async function axe(page: Page) {
   ).toEqual([]);
 }
 
+test('reflujo de todos los módulos con títulos, rutas y contenido largos', async ({ page }, info) => {
+  const sizes =
+    info.project.name === 'movil'
+      ? [
+          [320, 640],
+          [390, 844],
+          [740, 360],
+        ]
+      : [
+          [768, 1024],
+          [1024, 768],
+          [1440, 900],
+        ];
+  const title = 'SecuenciaEditorial'.repeat(4);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('https://**/*', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Nueva nota', exact: true })).toBeVisible();
+  const ids = await page.evaluate((title) => {
+    const key = 'crimson-vault:v1',
+      record = JSON.parse(localStorage.getItem(key)!),
+      vault = record.snapshot;
+    const entity = () => ({
+      id: crypto.randomUUID(),
+      createdAt: '2026-03-04T11:00:00Z',
+      updatedAt: '2026-03-04T11:00:00Z',
+    });
+    const row = Array(8).fill(title).join(' | '),
+      separators = Array(8).fill('---').join(' | ');
+    const note = {
+      ...entity(),
+      title,
+      path: `Guiones/${title}/${title}.md`,
+      tags: [title],
+      aliases: [],
+      frontmatterSource: null,
+      markdown: `# ${title}\n\n| ${row} |\n| ${separators} |\n| ${row} |`,
+    };
+    const link = {
+      ...entity(),
+      title,
+      platform: 'youtube',
+      url: 'https://youtu.be/dQw4w9WgXcQ',
+      adaptationNotes: title,
+      collectionIds: [],
+      favorite: true,
+    };
+    const piece = {
+      ...entity(),
+      title,
+      description: title,
+      stage: 'idea',
+      position: 0,
+      noteId: note.id,
+      inspirationId: link.id,
+      scheduledFor: '2027-01-03',
+      checklist: [{ id: crypto.randomUUID(), text: title, done: false }],
+    };
+    vault.notes = [note];
+    vault.pinnedNoteIds = [note.id];
+    vault.links = [link];
+    vault.pipeline = [piece];
+    vault.hooks = [{ ...entity(), title, category: 'hook', content: title }];
+    vault.config.editorView = 'split';
+    vault.config.hero.title = title;
+    vault.config.hero.weeklyFocus = title;
+    record.revision++;
+    localStorage.setItem(key, JSON.stringify(record));
+    return { note: note.id, piece: piece.id, link: link.id };
+  }, title);
+  const views = [
+    ['/', '.hero-copy'],
+    ['/boveda', '.note-tile'],
+    ['/notas/' + ids.note, '.editor-grid .md-table-scroll'],
+    ['/grafo', 'canvas'],
+    ['/inspiracion?enlace=' + ids.link, 'cv-link-card'],
+    ['/recursos', '.resource-actions'],
+    ['/pipeline?pieza=' + ids.piece, '.piece-detail'],
+    ['/calendario?fecha=2027-01-03', '.event'],
+    ['/share?url=https://example.org/ref&title=' + title, '.feature-page h2'],
+    ['/no-disponible', '.feature-page h1'],
+  ];
+  const failures: string[] = [];
+  for (const [route, ready] of views) {
+    await page.goto(route);
+    await expect(page.locator(ready).first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      const issues = await page.evaluate(() => {
+        const issues: string[] = [],
+          root = document.documentElement;
+        if (root.scrollWidth > root.clientWidth + 1) {
+          const offenders = [...document.querySelectorAll('main *')].filter(
+            (node) => node.getBoundingClientRect().right > root.clientWidth + 1,
+          );
+          issues.push(
+            `página ${root.scrollWidth}: ` +
+              offenders
+                .slice(0, 4)
+                .map((node) => node.className || node.tagName)
+                .join(', '),
+          );
+        }
+        const calendar = document.querySelector('.calendar-scroll');
+        if (calendar && calendar.scrollWidth > calendar.clientWidth + 1)
+          issues.push('no caben los siete días');
+        const sheet = document.querySelector('.editor-grid'),
+          editor = sheet?.querySelector('textarea'),
+          preview = sheet?.querySelector('.preview');
+        if (editor && preview) {
+          const sourceBox = editor.getBoundingClientRect(),
+            previewBox = preview.getBoundingClientRect();
+          if (innerWidth <= 700 ? previewBox.top < sourceBox.bottom : previewBox.left < sourceBox.right)
+            issues.push('vista dividida superpuesta');
+          const table = preview.querySelector('.md-table-scroll');
+          if (innerWidth <= 390 && table) {
+            table.scrollLeft = table.scrollWidth;
+            if (!table.scrollLeft || table.getBoundingClientRect().right > previewBox.right + 1)
+              issues.push('la tabla no tiene desplazamiento local');
+          }
+        }
+        return issues;
+      });
+      if (issues.length) failures.push(`${route.split('?')[0]} ${width}×${height}: ${issues.join('; ')}`);
+    }
+    if (route.startsWith('/calendario')) {
+      const [width, height] = sizes[0];
+      await page.setViewportSize({ width, height });
+      await page.getByRole('button', { name: 'Semana', exact: true }).click();
+      const days = page.locator('.calendar-grid section');
+      await expect(days).toHaveCount(7);
+      const event = days.last().getByRole('button', { name: title, exact: true });
+      if (width <= 600) {
+        const first = (await days.first().boundingBox())!,
+          last = (await days.last().boundingBox())!;
+        expect(last.x).toBeCloseTo(first.x, 0);
+        expect(last.y).toBeGreaterThan(first.y + first.height);
+        expect(await event.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
+      }
+      await event.click();
+      await expect(page.getByLabel('Título de la pieza')).toHaveValue(title);
+    }
+  }
+  expect(failures).toEqual([]);
+});
+
+test('menús y diálogos alcanzables en horizontal con poca altura', async ({ page }, info) => {
+  await page.setViewportSize(
+    info.project.name === 'movil' ? { width: 640, height: 280 } : { width: 820, height: 300 },
+  );
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.getByLabel('Menú de secciones').click();
+  const menu = page.getByRole('navigation', { name: 'Secciones móviles' });
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  const links = menu.getByRole('link');
+  for (const link of await links.all()) {
+    await page.keyboard.press('Tab');
+    await expect(link).toBeFocused();
+  }
+  await expect(links.last()).toBeInViewport({ ratio: 1 });
+  await links.last().press('Enter');
+  await expect(menu).toBeHidden();
+  const settings = page.getByRole('button', { name: 'Configuración', exact: true });
+  await settings.click();
+  const panel = page.getByRole('dialog', { name: 'Configuración' });
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  const branch = panel.getByRole('textbox', { name: 'Rama', exact: true });
+  await branch.focus();
+  await expect(branch).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeFocused();
+  await page.keyboard.press('Control+k');
+  const palette = page.getByRole('dialog', { name: 'Paleta de comandos' });
+  await expect(palette.getByRole('combobox')).toBeFocused();
+  expect(await palette.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
+  const last = palette.getByRole('option').last();
+  await last.focus();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await expect(palette.getByRole('heading')).toBeInViewport({ ratio: 1 });
+});
+
 test('temas, contraste renderizado, foco y lector virtual sobre el DOM real', async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
