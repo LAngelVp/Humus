@@ -1,0 +1,84 @@
+import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Crimson Vault.' })).toBeVisible({ timeout: 45000 });
+});
+
+test('carga recursos locales, respeta el viewport y navega por anclas', async ({ page }, info) => {
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.fonts.check('16px "Space Grotesk Variable"'))).toBe(true);
+  await expect.poll(() => page.evaluate(() => [...document.images].every(image => image.complete && image.naturalWidth > 0))).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('dashboard.png') });
+  const mobile = info.project.name === 'movil';
+  if (mobile) await page.getByLabel('Menú de secciones').click();
+  const nav = page.getByRole('navigation', { name: mobile ? 'Secciones móviles' : 'Secciones', exact: true });
+  await nav.getByRole('link', { name: 'Inspiración' }).click();
+  await expect(page.locator('#inspiration')).toBeFocused();
+  await expect(page).toHaveURL(/#inspiration$/);
+  await expect.poll(() => page.evaluate(() => {
+    const target = document.querySelector('#inspiration')!.getBoundingClientRect();
+    return target.top >= document.querySelector('header.capsule')!.getBoundingClientRect().bottom - 1 && target.top < innerHeight;
+  })).toBe(true);
+  if (mobile) await page.getByLabel('Menú de secciones').click();
+  await expect(nav.getByRole('link', { name: 'Inspiración' })).toHaveAttribute('aria-current','location');
+});
+
+test('panel con teclado, temas, opacidad, presets y recuperación del espacio vacío', async ({ page }, info) => {
+  const trigger = page.getByRole('button', { name: 'Configuración', exact: true });
+  await trigger.focus(); await page.keyboard.press('Enter');
+  const panel = page.getByRole('dialog', { name: 'Configuración' }); await expect(panel).toBeVisible();
+  await panel.getByRole('button', { name: 'Violeta', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','violet');
+  const range = panel.getByRole('slider'); await range.focus(); await page.keyboard.press('End');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--glass-opacity').trim())).toBe('0.12');
+  await panel.getByRole('button', { name: 'Producción', exact: true }).click();
+  const move = panel.getByRole('button', { name: 'Subir Bóveda de ideas' }); await move.focus(); await page.keyboard.press('Enter');
+  await expect(panel.getByText('Personalizado')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('ajustes-violeta.png') });
+  await page.keyboard.press('Escape'); await expect(trigger).toBeFocused();
+  expect(await page.locator('.destination').evaluateAll(nodes => nodes.map(node => node.id))).toEqual(['vault','pipeline','resources']);
+  await trigger.click();
+  for (const name of ['Bóveda de ideas','Pipeline editorial','Banco de hooks']) await panel.getByRole('switch', { name, exact: true }).click();
+  await page.keyboard.press('Escape'); await expect(page.getByRole('heading', { name: 'Tu espacio está vacío' })).toBeVisible();
+  await page.getByRole('button', { name: 'Configurar espacio' }).click();
+  await panel.getByRole('button', { name: 'Modo Completo' }).click(); await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused(); await expect(page.locator('.destination')).toHaveCount(5);
+});
+
+test('reacciona al movimiento del sistema y a la elección off', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('html')).toHaveAttribute('data-motion','reduced');
+  await expect(page.locator('html')).not.toHaveClass(/\blenis\b/);
+  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await page.getByRole('button', { name: 'Sin movimiento' }).click(); await page.keyboard.press('Escape');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(page.locator('html')).toHaveAttribute('data-motion','off');
+  await expect(page.locator('[data-reveal="waiting"]')).toHaveCount(0);
+});
+
+test('el arrastre reordena sin ocultar ni duplicar módulos', async ({ page }, info) => {
+  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  const rows = page.locator('dialog .section-row');
+  const handle = (await rows.nth(1).locator('.handle').boundingBox())!;
+  const destination = (await rows.nth(3).boundingBox())!;
+  const horizontal = handle.x + 8, start = handle.y + 12, end = destination.y + destination.height - 4;
+  if (info.project.name === 'movil') {
+    const touch = await page.context().newCDPSession(page);
+    try {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: horizontal, y: start }] });
+      for (let step = 1; step <= 16; step++) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: horizontal, y: start + (end - start) * step / 16 }] });
+      }
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally { await touch.detach(); }
+  } else {
+    await page.mouse.move(horizontal, start); await page.mouse.down();
+    await page.mouse.move(horizontal, start + 15, { steps: 4 });
+    await page.mouse.move(horizontal, end, { steps: 16 }); await page.mouse.up();
+  }
+  await expect(rows.nth(3).locator('.row-name')).toHaveText('Bóveda de ideas');
+  await page.keyboard.press('Escape');
+  expect(await page.locator('.destination').evaluateAll(nodes => nodes.map(node => node.id))).toEqual(['hero','inspiration','resources','vault','pipeline']);
+});

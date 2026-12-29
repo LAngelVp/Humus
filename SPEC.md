@@ -1,0 +1,445 @@
+# Crimson Vault: especificación maestra
+
+**Versión:** 1.0 aprobada · **Estado:** Fase 0 cerrada; Fase 1 autorizada · **Idioma de la interfaz:** español.
+
+Crimson Vault es un segundo cerebro local para creadores. Su recorrido principal es capturar una idea en Inbox, desarrollarla en Markdown, relacionarla con una referencia y programarla en el calendario editorial. Una nota debe seguir siendo legible y editable en Obsidian aunque Crimson Vault no esté abierto.
+
+## 1. Alcance y acuerdo de ejecución
+
+Este documento es el único entregable de la Fase 0. El árbol, los tipos y los contratos siguientes son propuestas, no archivos creados ni funcionalidades implementadas. No se inicializa Angular, no se instalan dependencias y no se inicia la Fase 1 hasta recibir aprobación explícita de esta especificación.
+
+| Fase | Entrega que se someterá a aprobación |
+| --- | --- |
+| 0 | Especificación, contratos, decisiones y criterios reproducibles. |
+| 1 | Shell navegable, temas, cristal, movimiento y configuración modular. |
+| 2 | Bóveda local, carpeta vinculada, respaldo completo y recuperación. |
+| 3 | Centro de mando, editor de notas, relaciones, grafo, Zen y teleprompter. |
+| 4 | Inspiración, recursos y flujo editorial con calendario. |
+| 5 | Comandos globales, captura con voz, Pomodoro y validación integral. |
+
+**Regla de avance:** antes de cada fase, presentar alcance, plan técnico breve, servicios afectados y pruebas. Implementar solo la fase autorizada, entregar resultados de pruebas unitarias de sus servicios críticos, evidencia de aceptación y limitaciones, y detenerse. La aprobación de una fase no autoriza las siguientes. Un cambio de contrato o de alcance se propone primero en esta especificación.
+
+## 2. Arquitectura y propiedad de los datos
+
+SPA Angular 19 o superior, con una versión con soporte y su Node compatible fijados al iniciar la Fase 1. Componentes standalone con `OnPush`, `inject()`, Signals de solo lectura hacia la vista, `computed()` para datos derivados y control de flujo `@if`/`@for` con claves estables. TypeScript `strict` y Angular `strictTemplates`; sin `any` en los contratos. Los efectos se reservan para límites externos, no para mantener dos copias del mismo estado.
+
+```text
+src/
+  main.ts
+  app/
+    app.config.ts               Proveedores y adaptadores de navegador
+    app.routes.ts               Dashboard y vistas de detalle bajo demanda
+    core/
+      models/                   Entidades, esquema portable y resultados tipados
+      state/                    Selectores de configuración, métricas e índices
+      services/                 Sincronización, tema, Markdown, voz y scroll
+      adapters/                 Archivos, almacenamiento, reloj, voz y DOM
+    shared/
+      ui/                       Cápsula, controles, diálogos y estados vacíos
+      directives/               Reveal, spotlight y comportamiento de foco
+    features/
+      shell/                    Navegación, registro de secciones y ajustes
+      command-center/           Hero y métricas
+      vault/                    Explorador, editor, relaciones, grafo y lectura
+      inspiration/              Captura de URLs, colecciones y vistas
+      resources/                Banco de hooks y recursos
+      editorial/                Tablero y calendario
+      productivity/             Paleta, captura rápida y Pomodoro
+  styles/                       Tokens, temas, tipografía y movimiento
+```
+
+Las pruebas unitarias `*.spec.ts` vivirán junto a su propietario; los recorridos entre módulos, en `e2e/`. `core/` no importa vistas; `shared/` no conoce features; cada feature consume contratos de `core/` y componentes de `shared/`, sin importar internamente otra feature. Los adaptadores inyectables permiten probar permisos, tiempo y almacenamiento sin micrófono, red ni carpeta real.
+
+`/` es el dashboard operativo compuesto en el orden configurado, no una portada. La cápsula navega por sus anclas; editor de detalle (`/notas/:id`), grafo (`/grafo`) y calendario (`/calendario`) admiten enlace directo y retorno. Un destino inexistente o desactivado ofrece volver al dashboard sin modificar el contenido ni reactivar módulos. Los editores y el grafo se cargan bajo demanda.
+
+Hay una sola instantánea lógica de la bóveda. Las pantallas proponen cambios al servicio de sincronización; contadores, backlinks, grafo y calendario se derivan de la instantánea, no de tablas editables paralelas. El borrador del editor, la selección, el foco y el desplazamiento son estado de vista. En Fase 1 solo se necesita configuración en memoria; en Fase 2 se conecta el mismo contrato al almacenamiento real.
+
+## 3. Modelo de dominio y formato portable v1
+
+Las declaraciones son contratos TypeScript, no implementaciones. Los ID son UUID estables, independientes del título y de la posición; la marca de tipo evita usar, por ejemplo, un ID de enlace como ID de nota. Un `UtcInstant` es un instante ISO 8601 UTC con `Z`. Un `EditorialDate` es una fecha civil real `AAAA-MM-DD`, sin hora ni zona. Estas condiciones, y las rutas y URLs, se validan en los límites de entrada: una anotación TypeScript no valida un JSON.
+
+```typescript
+type Id<Kind extends string> = string & { readonly __entity: Kind };
+type UtcInstant = string;
+type EditorialDate = string;
+type MarkdownPath = `${string}.md`;
+type ThemeId = 'crimson' | 'violet';
+type MotionLevel = 'off' | 'reduced' | 'full';
+type SectionId = 'hero' | 'vault' | 'inspiration' | 'resources' | 'pipeline';
+type Platform = 'youtube' | 'tiktok' | 'x' | 'facebook' | 'instagram' | 'web';
+type Stage = 'idea' | 'script' | 'recording' | 'published';
+
+interface Entity<Kind extends string> {
+  readonly id: Id<Kind>;
+  readonly createdAt: UtcInstant;
+  readonly updatedAt: UtcInstant;
+}
+interface Note extends Entity<'note'> {
+  readonly path: MarkdownPath;
+  readonly title: string;
+  readonly markdown: string;
+  readonly frontmatterSource: string | null;
+  readonly aliases: readonly string[];
+  readonly tags: readonly string[];
+}
+interface InspirationLink extends Entity<'link'> {
+  readonly url: string;
+  readonly platform: Platform;
+  readonly title: string;
+  readonly adaptationNotes: string;
+  readonly collectionIds: readonly Id<'collection'>[];
+  readonly favorite: boolean;
+}
+interface Collection extends Entity<'collection'> { readonly name: string; }
+interface ChecklistEntry {
+  readonly id: Id<'check'>;
+  readonly text: string;
+  readonly done: boolean;
+}
+interface PipelineItem extends Entity<'piece'> {
+  readonly title: string;
+  readonly description: string;
+  readonly stage: Stage;
+  readonly position: number;
+  readonly scheduledFor: EditorialDate | null;
+  readonly noteId: Id<'note'> | null;
+  readonly inspirationId: Id<'link'> | null;
+  readonly checklist: readonly ChecklistEntry[];
+}
+interface HookItem extends Entity<'resource'> {
+  readonly category: 'hook' | 'cta' | 'thumbnail' | 'hashtag';
+  readonly title: string;
+  readonly content: string;
+}
+interface HubConfig {
+  readonly theme: ThemeId;
+  readonly motion: MotionLevel;
+  readonly glassOpacity: number;
+  readonly sections: readonly { readonly id: SectionId; readonly enabled: boolean }[];
+  readonly hero: {
+    readonly title: string; readonly subtitle: string;
+    readonly weeklyFocus: string; readonly animatedBackground: boolean;
+  };
+  readonly editorView: 'editor' | 'split' | 'preview';
+  readonly inspirationView: 'bento' | 'carousel';
+  readonly calendarView: 'month' | 'week';
+}
+type TimerClock =
+  | { readonly status: 'idle' | 'paused'; readonly remainingSeconds: number }
+  | { readonly status: 'running'; readonly endsAt: UtcInstant };
+interface PomodoroRecord {
+  readonly intervalId: Id<'interval'>;
+  readonly period: 'focus' | 'break';
+  readonly clock: TimerClock;
+  readonly completedFocusIds: readonly Id<'interval'>[];
+}
+interface VaultCatalog {
+  readonly schemaVersion: 1;
+  readonly vaultId: Id<'vault'>;
+  readonly config: HubConfig;
+  readonly collections: readonly Collection[];
+  readonly links: readonly InspirationLink[];
+  readonly hooks: readonly HookItem[];
+  readonly pipeline: readonly PipelineItem[];
+  readonly pomodoro: PomodoroRecord;
+}
+interface DiskCatalog extends VaultCatalog {
+  readonly noteIndex: readonly { readonly id: Id<'note'>; readonly path: MarkdownPath }[];
+}
+interface VaultSnapshot extends VaultCatalog { readonly notes: readonly Note[]; }
+interface BackupV1 {
+  readonly format: 'crimson-vault';
+  readonly exportedAt: UtcInstant;
+  readonly snapshot: VaultSnapshot;
+}
+
+type SyncCode = 'cancelled' | 'not-ready' | 'unavailable' | 'permission' | 'quota'
+  | 'invalid-data' | 'unsupported-version' | 'stale-revision' | 'conflict' | 'io';
+interface SyncIssue { readonly code: SyncCode; readonly path: string | null; }
+interface SyncConflict {
+  readonly id: Id<'conflict'>; readonly path: string;
+  readonly kind: 'changed' | 'removed' | 'identity';
+}
+interface SyncState {
+  readonly backend: 'memory' | 'local' | 'folder';
+  readonly phase: 'starting' | 'ready' | 'saving' | 'pending' | 'conflict' | 'error';
+  readonly permission: 'unavailable' | 'unlinked' | 'prompt' | 'denied' | 'granted';
+  readonly revision: number;
+  readonly pendingPaths: readonly string[];
+  readonly conflicts: readonly SyncConflict[];
+  readonly lastLocalSaveAt: UtcInstant | null;
+  readonly lastFolderWriteAt: UtcInstant | null;
+  readonly issue: SyncIssue | null;
+}
+```
+
+**Invariantes.** La carpeta de una nota se deriva de `path`, relativa a la raíz, nunca de `title`. `markdown` contiene el cuerpo sin la cabecera YAML; `frontmatterSource` conserva la cabecera original para no perder extensiones de Obsidian. `tags` contiene las etiquetas de cabecera; para buscar y dibujar se unen a las del cuerpo, sin duplicados. Los índices, HTML renderizado, porcentajes y miniaturas derivables no se serializan.
+
+`sections` contiene exactamente una entrada por sección, incluidas las desactivadas; la posición en el array es el orden. Las colecciones son muchos a muchos y no repiten IDs. Las referencias de tarjeta son opcionales pero deben existir si no son nulas. Las posiciones son enteros consecutivos desde cero por columna. Mover una tarjeta renumera solo las columnas afectadas. Una eliminación referenciada exige confirmar la desvinculación; esa misma operación actualiza las referencias sin borrar las entidades relacionadas. Los wikilinks textuales no se borran.
+
+## 4. Contratos de servicios
+
+`Signal<T>` pertenece a `@angular/core`. La vista no recibe `WritableSignal`. Los resultados distinguen cancelación voluntaria, ausencia de capacidad y error operativo. Una promesa resuelta no implica por sí sola que OneDrive o iCloud hayan replicado nada.
+
+```typescript
+import type { Signal } from '@angular/core';
+
+type SyncResult<Value = void> =
+  | { readonly ok: true; readonly value: Value }
+  | { readonly ok: false; readonly error: SyncIssue };
+interface Preview {
+  readonly token: Id<'preview'>;
+  readonly kind: 'empty-folder' | 'markdown-folder' | 'vault-folder' | 'backup';
+  readonly counts: Readonly<Record<'notes' | 'links' | 'hooks' | 'pipeline' | 'collections', number>>;
+}
+interface VaultSyncService {
+  readonly snapshot: Signal<VaultSnapshot | null>;
+  readonly state: Signal<SyncState>;
+  initialize(): Promise<SyncResult>;
+  previewFolder(): Promise<SyncResult<Preview>>;
+  connectFolder(token: Id<'preview'>, action: 'open' | 'seed-empty'): Promise<SyncResult>;
+  disconnectFolder(): Promise<SyncResult>;
+  save(next: VaultSnapshot, expectedRevision: number): Promise<SyncResult>;
+  refresh(): Promise<SyncResult>;
+  flush(): Promise<SyncResult>;
+  resolveConflict(id: Id<'conflict'>, choice: 'use-folder' | 'keep-local'): Promise<SyncResult>;
+  exportBackup(): SyncResult<Blob>;
+  previewImport(file: Blob): Promise<SyncResult<Preview>>;
+  confirmImport(token: Id<'preview'>): Promise<SyncResult>;
+}
+interface ThemeService {
+  readonly theme: Signal<ThemeId>;
+  readonly glassOpacity: Signal<number>;
+  setTheme(theme: ThemeId): void;
+  setGlassOpacity(opacity: number): void;
+}
+interface WikiRef { readonly target: string; readonly label: string | null; }
+interface ParsedMarkdown {
+  readonly html: string; readonly wikilinks: readonly WikiRef[]; readonly tags: readonly string[];
+  readonly wordCount: number; readonly spokenSeconds: number;
+}
+type WikiResolution =
+  | { readonly kind: 'found'; readonly id: Id<'note'> }
+  | { readonly kind: 'ambiguous'; readonly candidates: readonly Id<'note'>[] }
+  | { readonly kind: 'missing' | 'invalid' };
+type Backlink =
+  | { readonly origin: 'note'; readonly id: Id<'note'> }
+  | { readonly origin: 'pipeline'; readonly id: Id<'piece'> };
+interface MarkdownParserService {
+  parse(source: string): ParsedMarkdown;
+  resolve(ref: WikiRef, from: MarkdownPath | null, notes: readonly Note[]): WikiResolution;
+  backlinks(noteId: Id<'note'>, snapshot: VaultSnapshot): readonly Backlink[];
+}
+type SpeechStatus = 'unsupported' | 'idle' | 'requesting' | 'listening' | 'denied' | 'error';
+interface SpeechCaptureService {
+  readonly status: Signal<SpeechStatus>;
+  readonly interimText: Signal<string>;
+  readonly finalText: Signal<string>;
+  start(locale: string): Promise<'listening' | 'unsupported' | 'denied' | 'busy' | 'cancelled' | 'failed'>;
+  stop(): void;
+  cancel(): void;
+}
+interface SmoothScrollService {
+  readonly effectiveMotion: Signal<MotionLevel>;
+  readonly progress: Signal<number>;
+  attach(viewport: Window | HTMLElement): void;
+  scrollTo(target: HTMLElement | number): void;
+  suspend(): () => void;
+  detach(): void;
+}
+```
+
+| Propietario | Obligaciones observables |
+| --- | --- |
+| `VaultSyncService` | Inicialización idempotente sin solicitar permisos. Selector de carpeta desde un gesto; una previsualización no escribe. Tokens de confirmación de un solo uso, ligados a su operación y revisión. Serializa escrituras; rechaza revisiones obsoletas sin aplicar el cambio. `save` confirma durabilidad en al menos una capa o informa fallo; `flush` confirma archivos pendientes en la carpeta vinculada. El estado muestra por separado un fallo de la otra capa. |
+| `ThemeService` | Proyecta `HubConfig` al atributo `data-theme` del elemento raíz y a la opacidad CSS, sin recargar ni recrear vistas. Un solo clic cambia de tema; el ajuste se guarda mediante el mismo flujo de configuración que los módulos. Rechaza valores no finitos y limita los finitos al rango de diseño. |
+| `MarkdownParserService` | Funciones puras. Usar un parser probado como `markdown-it` para tokens y DOMPurify para sanear el HTML de salida; HTML crudo desactivado. No ejecuta scripts, no confía en HTML importado, no navega ni crea notas. El editor decide qué hacer ante `missing` o `ambiguous`. |
+| `SpeechCaptureService` | Adaptador de `SpeechRecognition` o equivalente prefijado. Solo solicita micrófono por gesto, en contexto compatible; `stop` recoge el resultado final, `cancel` lo descarta. Ignora callbacks de sesiones anteriores y libera el reconocedor al cerrar. Nunca inicia escucha automáticamente. |
+| `SmoothScrollService` | Un único controlador Lenis y ciclo de frames por viewport, fuera de la detección de cambios de Angular. `attach` repetido no duplica listeners; `suspend` devuelve una liberación idempotente para diálogos/teleprompter; `detach` cancela frames, observadores y listeners. Sin soporte o sin movimiento usa scroll nativo. |
+
+## 5. Persistencia, sincronización y recuperación
+
+| Representación | Contenido y autoridad |
+| --- | --- |
+| Carpeta elegida, archivos `.md` UTF-8 | Una nota por archivo, con cuerpo Markdown ordinario, etiquetas y `[[wikilinks]]` nativos. Se crean por defecto `Guiones/`, `Ideas/`, `Estrategia/` e `Inbox/`; se conservan rutas y subcarpetas existentes. No se toca `.obsidian/`, carpetas ocultas, adjuntos ni archivos no administrados. |
+| `hub-config.json` en esa raíz | Un `DiskCatalog`: toda la configuración, recursos, inspiración, colecciones, pipeline, Pomodoro e índice ID/ruta. No duplica cuerpos de notas. La carpeta es la representación primaria para interoperar. OneDrive o iCloud Drive sincronizan por su cuenta una carpeta **local**; no hay login, API de nube ni garantía de entrega remota. |
+| `localStorage`, clave `crimson-vault:v1` | Instantánea completa y revisión local más un registro mínimo de bases de comparación y escrituras pendientes, por `vaultId`. Respaldo automático tras cambios; es el almacenamiento activo si no hay carpeta. No guardar handles, permisos, audio ni HTML de terceros. |
+| Descarga/importación `.json` | `BackupV1` autocontenido, con todos los cuerpos, metadatos desconocidos de las notas, relaciones, preferencias y Pomodoro. No contiene rutas absolutas, permisos ni estados transitorios de sincronización. No es el mismo formato que `hub-config.json`. |
+
+1. **Arranque y vinculación.** Recuperar la última copia local válida o un vault vacío. Detectar `showDirectoryPicker` y permisos, sin suponer soporte por el nombre del navegador. La vinculación es voluntaria, requiere contexto seguro y gesto. El handle dura la sesión en v1: tras recargar se puede trabajar en local y volver a seleccionar la carpeta. Mostrar recuentos y si la carpeta es nueva, contiene Markdown o ya posee catálogo. Abrir una bóveda existente requiere confirmación y ofrecer respaldo de la local; sembrar desde la local solo procede sobre una carpeta vacía. Cancelar no cambia la bóveda activa.
+2. **Identidad y compatibilidad.** Leer Markdown con o sin YAML. En una nota nueva se escriben claves YAML ordinarias `cv-id`, `title`, `tags`, `aliases`, `cv-created`, `cv-updated`; preservar valores ajenos con un parser YAML de ida y vuelta, sin reescribir todo al leer. Para notas externas sin `cv-id`, reutilizar el ID del índice por ruta o asignarlo al adoptar la nota; registrar el índice al confirmar y añadir la clave en su próxima edición. Con `cv-id` estable, un renombrado externo conserva las relaciones por ID. Una identidad ambigua se presenta como conflicto. Rutas relativas normalizadas con `/`: sin escape de la raíz, segmentos reservados ni colisiones por mayúsculas en Windows. No mover ni renombrar un archivo por editar solo su título.
+3. **Guardado.** Agrupar pulsaciones del editor con 500 ms de inactividad. Un guardado explícito o un cambio de vista solicita el vaciado inmediato de la cola. Mantener el borrador mientras se confirma el guardado. Para una carpeta vinculada, escribir/cerrar las notas modificadas antes del catálogo. Registrar lo pendiente antes de tocar disco y retirarlo solo tras éxito; la API no ofrece una transacción de varios archivos. Un reintento tras cierre parcial compara lo ya escrito y no duplica notas. Un fallo de cuota, permiso o disco se hace visible; si ninguna capa persiste, mantener el contenido en memoria y permitir exportarlo. No anunciar «guardado» en ese caso.
+4. **Cambios externos.** `refresh` al revincular, al volver a la ventana o por acción explícita. Comparar contenido de la última base conocida con el actual y el local antes de sustituir cada archivo o catálogo. Incorporar cambios solo externos; si ambas versiones difieren de la base y entre sí, detener ese reemplazo, mostrar ruta y elecciones, y ofrecer exportar la versión local. Revalidar al resolver. Sin base fiable, no sobrescribir por fecha. Una identidad duplicada requiere corregir la ambigüedad y refrescar. Una revisión local más reciente en otra pestaña invalida el borrador de escritura, no su texto. No se promete edición colaborativa ni bloqueo frente a otros programas.
+5. **Respaldo y restauración.** Previsualizar sin efectos: mostrar tamaño y recuentos, validar forma, `schemaVersion`, fechas, rutas, IDs únicos, configuración y referencias completas. Rechazar versión futura, JSON truncado o relación huérfana con diagnóstico y sin mutar el estado. Confirmar reemplaza la copia local en una operación y deja desvinculada la carpeta anterior; no hay fusión implícita ni borrado de archivos de disco. Si falla el almacenamiento, se conserva la bóveda previa. Reconectar una carpeta es una decisión posterior. Desvincular nunca elimina archivos y avisa si hay escrituras pendientes.
+
+La cápsula distingue «Solo local», «Guardando», «Pendiente de carpeta», «Guardado en carpeta», «Conflicto» y «No guardado», con detalle de error accesible. Al revincular la misma bóveda se recuperan sus pendientes antes de comparar; nunca se reproduce la cola de un `vaultId` sobre otro. La copia del navegador y la descarga JSON contienen texto legible: no son un almacén de secretos ni se envían a analítica.
+
+## 6. Sistema visual Liquid Crystal
+
+### Tokens de color
+
+| Token CSS | Carmesí (inicial) | Violeta neón | Uso |
+| --- | --- | --- | --- |
+| `--bg-base` | `#050507` | `#070614` | Fondo principal. |
+| `--bg-surface` | `#0D0D12` | `#100E24` | Superficie secundaria y sustituto opaco del cristal. |
+| `--accent-primary` | `#E61E2A` | `#6366F1` | Acción principal, selección y progreso. |
+| `--accent-secondary` | `#FF4D5A` | `#06B6D4` | Hover, foco visible y énfasis. |
+| `--accent-glow` | `rgba(230, 30, 42, 0.35)` | `rgba(99, 102, 241, 0.40)` | Reflejo y luz ambiental. |
+| `--text-primary` | `#F5F5F7` | `#F5F5F7` | Texto y títulos. |
+| `--text-secondary` | `#9CA3AF` | `#9CA3AF` | Metadatos, etiquetas y placeholders. |
+| `--text-on-accent` | `#000000` | `#000000` | Texto sobre el botón de acento sólido, sin depender de un glow para el contraste. |
+
+| Token o propiedad común | Valor y regla |
+| --- | --- |
+| `--glass-opacity` | `0.03` inicial, rango `0.02` a `0.12`, paso `0.01`. Fondo inicial `rgba(255, 255, 255, 0.03)`; el control modifica el alfa del fondo, no la opacidad del texto ni de toda la tarjeta. |
+| `--glass-filter` | `blur(20px) saturate(180%)` aplicado con `backdrop-filter`; sin soporte, usar `--bg-surface`. |
+| `--glass-border` / `--glass-border-hover` | `1px solid rgba(255, 255, 255, 0.08)` / `1px solid rgba(255, 255, 255, 0.18)` y reflejo superior sutil en hover. |
+| `--shadow-glass` / `--shadow-nav` | `0 16px 48px rgba(0, 0, 0, 0.45)` / `0 12px 40px rgba(0, 0, 0, 0.6)`. |
+| `--radius-card` / `--radius-capsule` | `8px` / `9999px`. Reservar el cristal para elementos funcionales y tarjetas de contenido, no encajonar secciones enteras. |
+| `--font-display` / `--font-ui` / `--font-mono` | `Space Grotesk` para títulos, `Inter` para interfaz y lectura, `JetBrains Mono` para editor, tiempo y métricas. Fuentes locales con fallback `sans-serif` o `monospace`; espaciado de letras normal. |
+| `--ease-reveal` | `cubic-bezier(0.22, 1, 0.36, 1)` para revelado y transiciones. |
+
+La primera vista es el centro de trabajo. El Hero editable identifica a Crimson Vault desde el primer viewport; su luz ambiental difuminada da el efecto de orbes fundidos en el fondo, sin discos decorativos por encima de texto o controles. El resto del dashboard prima la lectura y la edición. La navbar es una cápsula centrada, fija (`position: fixed`), con espacio reservado para no tapar el foco ni los destinos de las anclas. Contiene navegación activa, estado de sincronización con texto accesible, buscador global, `+ Capturar`, Pomodoro y ajustes. En ancho estrecho, las secciones pasan a un menú accesible; ninguna acción queda disponible únicamente por hover. En Fase 1 se reservan las posiciones de herramientas posteriores, sin simular que ya guardan, escuchan o cronometran.
+
+### Movimiento y accesibilidad
+
+| Nivel efectivo | Comportamiento |
+| --- | --- |
+| `full` | Lenis (`lenis`) suaviza el scroll del documento. `IntersectionObserver` revela cada bloque una sola vez: fade-up de `12px`, blur de `6px` a nítido en `320ms`, escalonado de `60ms` con tope de `240ms`. Parallax del ambiente del Hero limitado a `8px`; spotlight dentro de la tarjeta solo con puntero fino. |
+| `reduced` | Scroll nativo; sin inercia, desplazamiento de entrada, blur animado, spotlight ni parallax. Se permite opacidad de hasta `100ms`. |
+| `off` | Scroll nativo, contenido visible de inmediato, sin transiciones decorativas ni frames ambientales. |
+
+El ajuste inicial es `full`, pero `prefers-reduced-motion: reduce` limita el nivel efectivo como máximo a `reduced`; elegir `off` prevalece incluso si luego cambia el sistema. Cambiar la preferencia en caliente desmonta los efectos anteriores. El Hero estático no hace parallax. Sin observador, todo el contenido queda visible. Lenis no captura el scroll propio del editor, paneles, carrusel ni teleprompter; los campos conservan teclado y selección nativos.
+
+La barra de lectura mide `2px` en el borde superior: fracción entre 0 y 1 del desplazamiento sobre el recorrido disponible, 0 cuando no hay recorrido. Scrollbar de `6px` donde lo permita el navegador (`thin` si no): pista transparente, thumb translúcido y `--accent-primary` en hover. Mantener indicadores nativos en colores forzados. WCAG 2.2 AA como objetivo: contraste mínimo 4.5:1 en texto normal y 3:1 en texto grande y controles relevantes, comprobado sobre el fondo compuesto. Foco visible, iconos con nombre accesible, orden de tabulación lógico, diálogos con foco contenido y devuelto al disparador, controles táctiles principales de al menos `44px`. Secciones, errores y estados no se distinguen solo por color.
+
+## 7. Experiencia y reglas funcionales
+
+### Panel lateral y presets
+
+Cada una de las cinco secciones se puede activar, ocultar y reordenar por arrastre o controles de teclado. El orden se refleja inmediatamente tanto en el dashboard como en la cápsula. Ocultar no borra, no altera métricas y no deja elementos invisibles en la secuencia de foco. Ajustes, captura, paleta y Pomodoro son herramientas globales, no secciones ocultables. Si se apagan todas, queda un estado vacío con acceso a los ajustes. El panel incluye tema en un clic, opacidad del cristal y nivel de movimiento.
+
+| Preset | Secciones visibles en orden |
+| --- | --- |
+| Modo Completo (inicial) | Centro de mando, Bóveda, Inspiración, Recursos, Pipeline. |
+| Solo Escritura | Bóveda. |
+| Solo Inspiración | Inspiración. |
+| Producción | Pipeline, Bóveda, Recursos. |
+
+Aplicar un preset sustituye solo orden y visibilidad; conserva contenido, tema y preferencias. Las secciones apagadas se añaden detrás en el orden de Modo Completo al aplicar el preset. Un orden/selección manual que no coincida con un preset se muestra como «Personalizado».
+
+### Centro de mando
+
+Título, subtítulo, enfoque semanal y fondo ambiental animado son editables. Acciones: **Nueva Nota** abre una nota en Inbox, **Guardar Link** abre la captura de inspiración y **Captura por Voz** abre captura con la opción de micrófono. Las métricas se recalculan tras cada cambio: número de notas, de enlaces, de piezas en Guion o Grabación y de intervalos de concentración completados distintos. No contar Idea, Publicado ni descansos como producción o sprints. Sin datos, los cuatro contadores son cero. Las acciones de Fases 4 y 5 se habilitan cuando exista su destino.
+
+### Bóveda de ideas
+
+- **Explorar y escribir.** Carpetas iniciales Guiones, Ideas, Estrategia e Inbox; búsqueda inmediata sobre título, alias y cuerpo, combinable con carpeta y filtro por `#etiquetas`. Modos Editor, Dividido y Vista Previa sobre la misma nota y borrador; en móvil, Dividido apila editor y lectura. El guardado informa si está en memoria, local, pendiente de carpeta o en conflicto.
+- **Plantillas en un clic.** Nota en blanco; Guion Short/TikTok (hook, desarrollo, cierre); Video YouTube (apertura, bloques, CTA); Hilo de X (apertura y entradas). Aplicar a una nota nueva no toca las demás. Reemplazar un borrador no vacío requiere confirmación.
+- **Wikilinks.** Aceptar `[[Destino]]`, `[[carpeta/Destino]]` y `[[Destino|texto visible]]`. No interpretar ejemplos escapados, código inline ni bloques de código. Resolver ruta explícita primero, después mismo directorio y finalmente nombre base, título o alias único del vault, con comparación Unicode normalizada y sin distinguir mayúsculas. Si hay varios candidatos del mismo nivel, pedir elección. Un clic sobre un destino válido ausente crea y abre una única nota en Inbox, o en su ruta explícita válida. Renderizar, indexar o abrir el grafo no crea notas.
+- **Backlinks.** Panel inferior navegable: notas con wikilinks al destino y tarjetas que contienen la referencia en título/descripción o lo vinculan por `noteId`. Una entrada por origen, incluso con varias menciones. Reindexar al crear, editar, renombrar o quitar referencias. Conservar aliases al renombrar cuando sea necesario; no reescribir en silencio el Markdown de otra nota.
+- **Grafo.** HTML5 Canvas con nodos de notas arrastrables, aristas dirigidas de wikilinks y nodos de etiqueta con aristas distinguibles también por trazo. Un arrastre recoloca sin abrir ni editar datos; un clic sobre nota la abre. Adaptar al tamaño y densidad de píxeles, redibujar cuando cambien datos o interacción. Ofrecer lista equivalente de notas y conexiones navegable con teclado y lector de pantalla.
+- **Zen.** Pantalla completa sin cápsula, con palabras y tiempo hablado. Contar palabras del texto visible (incluido el texto de un enlace), no la sintaxis, URLs de destino ni bloques de código. A 140 palabras/minuto, `segundos = ceil(palabras × 60 / 140)`; vacío da `0:00`, 280 palabras dan `2:00`.
+- **Teleprompter.** Disponible en cualquier nota. Pantalla completa nativa por gesto o vista de alto completo si no está disponible. Inicia en pausa: reproducir/pausar, velocidad `10–150 px/s`, fuente `20–72 px` y espejo horizontal solo del texto. Un `requestAnimationFrame` usa tiempo transcurrido, no píxeles por frame; pausa al ocultarse la pestaña y al llegar al final. No compite con Lenis. `Escape` devuelve al editor y restaura foco; salir cancela el ciclo. Con movimiento reducido solo avanza tras pulsar reproducir.
+
+### Hub de inspiración
+
+Pegar una URL HTTP(S) sin credenciales detecta la plataforma con el parser `URL` y host reconocido, nunca por una subcadena del título o de la ruta. Deduplicar por URL canónica (en YouTube, ID de vídeo); quitar solo seguimiento conocido, no los parámetros que identifican el contenido. Si ya existe, ofrecer abrir la ficha. Título editable, notas «¿Qué adaptar de este contenido?», favoritos, varias colecciones temáticas y filtros combinables. Bento y Carrusel Horizontal comparten filtros, selección y registros; el carrusel se recorre con teclado sin desplazar horizontalmente toda la página.
+
+| Plataforma | Presentación y degradación |
+| --- | --- |
+| YouTube | Reconocer página de vídeo, Shorts y `youtu.be`. Miniatura HD, calidad inferior si falta; al clic cargar el reproductor oficial del ID validado. Si la miniatura o el reproductor no están disponibles, conservar título, dominio y enlace. |
+| TikTok, X (Twitter), Facebook, Instagram | Reconocer enlaces de publicación de los dominios oficiales, incluidos `x.com` y `twitter.com`. Tarjeta con plataforma, dominio, título y anotación; solo cargar un embed oficial admitido tras interacción. Contenido privado, redirección no verificable, bloqueo de cookies, falta de red o denegación del proveedor mantienen la tarjeta enriquecida y el enlace directo. |
+| Web general | Dominio, título inicialmente basado en el dominio, título editable y enlace directo. No depender de scraping, CORS ni un proxy para guardar. |
+
+Las URLs no admitidas no se guardan ni se embeben. Construir el reproductor desde identificadores y orígenes permitidos; nunca insertar HTML/SDK pegado ni requerir secretos en el cliente. La acción de abrir el original sigue disponible con `noopener noreferrer`. Las previsualizaciones remotas requieren red; una caída del proveedor no bloquea la bóveda.
+
+### Banco de hooks y recursos
+
+Creación rápida por categoría **Hooks**, **CTAs**, **Miniaturas** (brief o referencia textual) y **Hashtags**. Copiar en un clic escribe el contenido exacto, incluidos saltos de línea, mediante Clipboard API desde un gesto. Anunciar éxito solo si se confirma; si el portapapeles no está disponible, mantener el texto seleccionable para copia manual.
+
+### Pipeline y calendario editorial
+
+Kanban con Angular CDK Drag & Drop: **Idea → Guion → Grabación → Publicado**. Una pieza tiene un título, descripción, nota y link opcionales, checklist editable y fecha opcional. Arrastrar entre columnas o reordenar dentro de una conserva su ID; existe una acción de teclado equivalente. Progreso de prepublicación `round(100 × completadas / total)` y `0%` sin entradas; expresar también el número de tareas completadas. Publicar es una decisión editorial, no un efecto de marcar la última tarea.
+
+Mes y semana son proyecciones de `scheduledFor`, con lunes como comienzo de semana. Cambiar la fecha en la tarjeta o en el calendario actualiza la otra vista desde el mismo ID. Una pieza sin fecha sigue en el tablero y no ocupa una celda. La fecha civil no se convierte a medianoche UTC: cambiar de zona horaria no debe mover la pieza al día anterior. Abrir una pieza desde cualquiera de las vistas lleva al mismo detalle y a sus vínculos.
+
+### Herramientas globales
+
+- **Paleta de comandos.** `Ctrl+K` o `Cmd+K` y botón de la cápsula abren un diálogo buscable de notas, enlaces, secciones y acciones (incluido cambiar de tema). Flechas seleccionan, `Enter` ejecuta, `Escape` sale y devuelve el foco. Un destino oculto se identifica y ofrece habilitarlo explícitamente; la búsqueda nunca cambia por sí sola el preset.
+- **Captura rápida.** `+ Capturar` está disponible desde la navegación global; en vistas inmersivas también mediante la paleta. Crear texto en Inbox no necesita micrófono ni reactivar la Bóveda. El dictado requiere acción expresa: resultado provisional separado, resultado final insertado una vez sin sustituir el texto escrito. Permiso denegado, servicio ausente o sin red dejan la captura manual operativa. Confirmar crea una sola nota; cancelar descarta el borrador y detiene escucha. Crimson Vault no graba ni guarda audio; se informa de que el proveedor de voz del navegador puede usar red.
+- **Pomodoro.** Cápsula `mm:ss`, concentración de 25 min y descanso de 5 min, con iniciar, pausar, reanudar y restablecer. Mientras corre manda la hora de fin, no el número de callbacks; al recuperar foco o recargar se reconcilia el tiempo. Al vencer se prepara el siguiente período en pausa. Solo una concentración completada añade su `intervalId` una vez; un descanso, reinicio o segundo refresco no suman. El Hero lee el mismo historial.
+
+## 8. Plan de aceptación por fase
+
+Los escenarios siguientes son condiciones de aceptación, **no resultados de pruebas ejecutadas**. En Fases 1 a 5: pruebas unitarias deterministas con el runner soportado por la versión de Angular elegida y `TestBed` cuando haya inyección; reloj, almacenamiento, APIs y proveedores sustituibles. Para recorridos entre vistas, Playwright sobre la aplicación; para capacidades nativas, distinguir adaptador simulado, navegador real y prueba manual. Cada entrega incluye el resultado del build de producción con plantillas estrictas y de las pruebas de la fase, más las regresiones de fases anteriores que toque el cambio.
+
+### Fase 0: especificación maestra
+
+| ID | Comprobación | Resultado exigido |
+| --- | --- | --- |
+| F0.1 | Inspeccionar la raíz y el documento. | Solo se entrega `SPEC.md`; no hay aplicación creada, dependencias instaladas ni servidor iniciado por esta fase. |
+| F0.2 | Revisar las declaraciones, tablas de tokens y escenarios. | Figuran los seis modelos pedidos, los cinco servicios con entradas/salidas, ambas paletas, los cuatro presets, los propietarios de los datos y criterios para Fases 0 a 5. |
+| F0.3 | Revisar con el responsable del producto antes de escribir código. | La Fase 1 permanece bloqueada hasta aprobación explícita; cualquier discrepancia se corrige primero aquí. |
+
+### Fase 1: shell, temas y movimiento
+
+**Plan:** shell y registro modular, luego tema/cristal, después adaptador Lenis y accesibilidad del panel. **Unitarias críticas:** `ThemeService`, `SmoothScrollService` y proyección de presets/orden. La configuración aún no necesita sobrevivir una recarga.
+
+| ID | Acción de prueba | Resultado exigido |
+| --- | --- | --- |
+| F1.1 | Arrancar sin preferencias, alternar tema con un clic y variar la opacidad. | Carmesí inicial; Violeta aplica los tokens de la tabla sin recarga. Cambiar opacidad no atenúa texto; valores fuera del rango se limitan y un valor no finito no cambia el anterior. |
+| F1.2 | Aplicar cada preset; mover una sección con teclado y arrastre; apagar todas y reactivar una. | Orden y visibilidad coinciden en dashboard y cápsula, los cuatro presets coinciden con su tabla y ajustes sigue alcanzable aun sin secciones. |
+| F1.3 | Adjuntar dos veces el controlador de scroll; simular inicio, mitad, final y documento sin recorrido. Cambiar `prefers-reduced-motion` durante la sesión. | Una sola instancia/ciclo; progreso 0%, 50%, 100% y 0% respectivamente. En modo reducido cesan inercia, blur y parallax; en `off` todo es visible inmediatamente. Al desmontar no quedan listeners ni frames. |
+| F1.4 | Navegar por anclas, abrir/cerrar el panel con teclado y repetir a 360 px de ancho. | Se indica la sección activa; la cápsula no tapa el destino, el foco vuelve al disparador y los controles globales siguen accesibles sin desbordamiento horizontal de página. |
+
+### Fase 2: persistencia híbrida
+
+**Plan:** códec Markdown/catálogo y validadores, adaptador local, enlace de carpeta con cola, por último respaldo y conflictos. **Unitarias críticas:** `VaultSyncService` con adaptadores controlables, códec YAML, validación de esquema y conciliación. Probar también el ciclo real en una carpeta temporal autorizada de un navegador compatible, nunca sobre la bóveda personal como fixture.
+
+| ID | Acción de prueba | Resultado exigido |
+| --- | --- | --- |
+| F2.1 | Abrir una carpeta con Markdown sin ID, una nota con YAML ajeno y un adjunto. Editar el cuerpo, cerrar y revincular. | El `.md` se lee como texto fuera de la app; cuerpo, etiquetas, ID y campos ajenos sobreviven. El adjunto queda idéntico. El índice de `hub-config.json` apunta a la ruta correcta, sin duplicar la nota. |
+| F2.2 | Probar por separado API ausente, selector cancelado y permiso revocado durante una escritura. Editar nota y tema, recargar y luego revincular. | Cancelar no cambia el vault; el modo local conserva cuerpo y tema. La carpeta no se anuncia actualizada si faltó permiso; al recuperarlo se vacían los pendientes del mismo vault. |
+| F2.3 | Modificar un archivo solo externamente y refrescar; repetir modificando también el borrador local. Intentar guardar desde una revisión antigua. | El cambio exclusivamente externo se incorpora. Las dos versiones divergentes producen conflicto sin sobreescritura automática; el usuario puede conservar una tras revisar. La revisión antigua se rechaza sin perder su texto. |
+| F2.4 | Exportar un vault con las cuatro clases de contenido, colección, configuración y Pomodoro. Previsualizar, cancelar y después confirmar la importación en otro perfil. | Cancelar no cambia nada. La instantánea restaurada es equivalente campo a campo, incluidos cuerpos y referencias por ID. Restaurar no escribe sobre la carpeta vinculada anteriormente. |
+| F2.5 | Importar JSON truncado, versión futura o tarjeta con ID huérfano; simular falta de cuota tanto al importar como al guardar sin carpeta. | El import inválido o sin espacio conserva la copia anterior. Un borrador no guardado permanece exportable y muestra el error; nunca se presenta como persistido. |
+| F2.6 | Interrumpir después de cerrar un `.md` y antes de escribir el catálogo; reabrir y reintentar. | La cola identifica el catálogo pendiente, no duplica el `.md` ya escrito y solo declara «Guardado en carpeta» al finalizar. |
+
+### Fase 3: centro de mando y bóveda
+
+**Plan:** proyecciones del Hero y editor, después parser/índices, Canvas y modos de lectura. **Unitarias críticas:** `MarkdownParserService`, resolución de wikilinks, backlinks, métricas y avance del teleprompter con reloj de frames controlado. Las tarjetas o sprints de prueba pueden entrar desde un respaldo v1 antes de existir las pantallas de Fases 4 y 5.
+
+| ID | Acción de prueba | Resultado exigido |
+| --- | --- | --- |
+| F3.1 | Editar Hero y enfoque semanal; cargar dos notas, un enlace, una tarjeta por etapa y un sprint completado. | Al reabrir se conservan los textos; las cuatro métricas son 2, 1, 2 y 1. Crear otra nota desde el Hero cambia solo el primer contador a 3. |
+| F3.2 | Crear una nota con cada plantilla, buscar por texto y etiqueta dentro de una carpeta y alternar los tres modos del editor. | Aparecen solo coincidencias de los filtros activos. Cada plantilla tiene su estructura prevista y el borrador se conserva al alternar; cancelar un reemplazo deja el cuerpo intacto. |
+| F3.3 | Una nota menciona dos veces `[[Luz]]` y una tarjeta la vincula y menciona. Añadir una mención solo en código desde otra nota. Abrir además un destino ausente y uno ambiguo. | «Luz» recibe dos backlinks distintos, no cuatro ni uno procedente del código. El destino ausente se crea solo al clic y una sola vez; una ambigüedad ofrece elección. La vista previa muestra HTML saneado y no ejecuta contenido importado. |
+| F3.4 | Mostrar dos notas enlazadas que comparten etiqueta; arrastrar un nodo, hacer clic en él y recorrer la alternativa de teclado. | Canvas visible con aristas de ambos tipos; arrastrar no navega, clic abre el ID correcto. La lista alternativa permite abrir el mismo destino sin usar el puntero. |
+| F3.5 | En Zen mostrar texto vacío y después 280 palabras. En teleprompter, ejecutar a 60 px/s durante 2 s a dos cadencias de frames, variar fuente, espejar, pausar y salir. | Tiempos hablados `0:00` y `2:00`; avance cercano a 120 px en ambas cadencias (tolerancia de un frame). Solo se espeja el texto, en pausa no avanza y `Escape` restaura el foco sin dejar un ciclo activo. |
+
+### Fase 4: inspiración, recursos y editorial
+
+**Plan:** clasificador de enlaces y fichas, colecciones y recursos; luego comandos de tablero y calendario sobre las mismas piezas. **Unitarias críticas:** detección/canonicalización por plataforma, selección de preview/fallback, portapapeles, reordenamiento, progreso y fechas civiles. Los tests del proveedor usan respuestas controladas, no la disponibilidad de publicaciones reales.
+
+| ID | Acción de prueba | Resultado exigido |
+| --- | --- | --- |
+| F4.1 | Pegar ejemplos de YouTube (incluido enlace corto al mismo vídeo), TikTok, X/Twitter, Facebook, Instagram y web general; simular embed bloqueado. | Clasificación correcta sin duplicar YouTube. Se ve la miniatura disponible y el reproductor solo carga al clic. Las otras redes conservan ficha/enlace si falla el embed; la web permite editar el título sin consultar metadatos externos. |
+| F4.2 | Anotar una adaptación, asignar dos colecciones, marcar favorito y filtrar por plataforma; pasar de Bento a Carrusel y recargar. | Se muestran los mismos IDs en las dos vistas; notas personales, favorito, pertenencias y vista elegida se conservan al recargar. |
+| F4.3 | Crear un recurso en cada categoría; copiar contenido multilínea y repetir con portapapeles denegado. | El contenido copiado coincide carácter por carácter. Sin permiso hay selección manual y no aparece un falso éxito. |
+| F4.4 | Vincular nota y enlace a una tarjeta, moverla por arrastre y por teclado, reordenar dos tarjetas y marcar dos de tres tareas. | Se preservan IDs y vínculos; cada columna tiene posiciones consecutivas. Progreso `67%` y `0%` con lista vacía. Se actualizan el detalle y los backlinks, sin cambiar de etapa por completar la lista. |
+| F4.5 | Programar el 31 de marzo, mover al 1 de abril en calendario y quitar la fecha en tablero; repetir en dos zonas horarias. | Mes, semana y tarjeta muestran siempre el mismo día civil y una sola pieza. Al quitar la fecha desaparece del calendario, no del tablero. |
+
+### Fase 5: productividad y cierre
+
+**Plan:** paleta y captura global, adaptador de voz, temporizador persistido y recorrido integral. **Unitarias críticas:** `SpeechCaptureService`, búsqueda/ejecución de comandos, deduplicación del dictado y máquina de estados Pomodoro con reloj simulado.
+
+| ID | Acción de prueba | Resultado exigido |
+| --- | --- | --- |
+| F5.1 | Abrir paleta con `Ctrl+K`, `Cmd+K` y el botón; buscar nota, enlace, sección y tema. Seleccionar con teclado y cancelar en otra apertura. | Cada resultado ejecuta una acción una sola vez, los módulos ocultos no se reactivan en silencio y `Escape` devuelve el foco sin perder la edición previa. |
+| F5.2 | Abrir captura desde dos secciones; dictar un parcial y un final repetido, conservar texto escrito, guardar. Repetir con cancelación, permiso denegado y API ausente. | Se crea una sola nota en Inbox sin duplicar palabras ni reemplazar el texto manual. Cancelar no guarda; sin voz se puede escribir; al cerrar el modal no queda micrófono activo ni se aceptan callbacks tardíos. |
+| F5.3 | Iniciar 25 min, pausar/reanudar, ocultar la pestaña y recuperar con el plazo vencido; recargar dos veces. Completar luego 5 min de descanso y probar restablecer. | Sin deriva por pestaña inactiva: la concentración suma exactamente un sprint y prepara descanso en pausa. Ni el descanso ni el reinicio incrementan el contador del Hero. |
+| F5.4 | Recorrer captura en Inbox → nota → referencia de inspiración → pieza con checklist y fecha → calendario → exportar/restaurar. Repetir la edición sin red. | Mismos cuerpos, IDs, fechas y vínculos tras restaurar; las acciones locales siguen funcionando con la app cargada aunque voz o embeds no estén disponibles. |
+| F5.5 | Revisar escritorio 1440×900, móvil 360×800, zoom al 200%, teclado, lector de pantalla y movimiento reducido en ambos temas. | Sin solapamientos ni scroll horizontal de página; foco visible/restaurado, navegación alternativa para Canvas y arrastre, estados anunciados y contrastes AA sobre superficies compuestas. Registrar resultados y excepciones reales, no inferirlos de los tokens. |
+
+**Registro de aprobación:** el responsable del producto cerró la Fase 0 y autorizó únicamente la Fase 1, con Tailwind CSS para la implementación del shell. La aprobación documental no acredita los escenarios de navegador. La Fase 2 requiere una nueva confirmación.

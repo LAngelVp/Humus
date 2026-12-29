@@ -1,0 +1,13 @@
+.module-card { --ink:#ff8c95; min-width:0; position:relative; overflow:hidden; border:var(--glass-border); border-radius:var(--radius-card); background:rgba(255,255,255,var(--glass-opacity)); backdrop-filter:var(--glass-filter); box-shadow:var(--shadow-glass); }
+.module-card:hover,.module-card:focus-within { border:var(--glass-border-hover); box-shadow:inset 0 1px rgba(255,255,255,.10),var(--shadow-glass); }
+.module-card[data-module=inspiration] { --ink:#87ccd1; }.module-card[data-module=resources] { --ink:#e0bb84; }.module-card[data-module=pipeline] { --ink:#b6a3ea; }
+.print { position:relative; min-height:92px; aspect-ratio:2.55; background:#0a0a0f; overflow:hidden; border-bottom:1px solid var(--line); }
+.print:after,.hero-art:after { content:''; position:absolute; inset:0; pointer-events:none; background-image:linear-gradient(to right,#fff .6px,transparent .6px),linear-gradient(to bottom,#fff .6px,transparent .6px); background-size:28px 28px; opacity:.035; }
+.print img { width:100%; height:100%; object-fit:cover; }
+.print-code { position:absolute; top:10px; left:13px; font-size:9px; color:var(--text-secondary); }
+.card-body { padding:18px 17px 7px; }.card-meta { display:flex; align-items:center; gap:7px; color:var(--ink); font-size:9px; }
+.card-body h3 { font:550 21px/1.26 var(--font-display); margin:10px 0 9px; text-wrap:pretty; }
+.card-foot { display:flex; align-items:center; justify-content:space-between; border-top:1px solid var(--line); color:var(--text-secondary); font:11px var(--font-mono); }
+.card-settings { display:grid; place-items:center; width:44px; height:44px; margin-right:-9px; }.card-settings:hover { color:var(--accent-secondary); }
+@media(hover:hover) and (pointer:fine) { html[data-motion=full] .module-card:hover:after { content:''; position:absolute; inset:0; pointer-events:none; background:radial-gradient(160px at var(--pointer-x,-200px) var(--pointer-y,-200px),rgba(255,255,255,.065),transparent); } }
+@supports not (backdrop-filter:blur(1px)) { .module-card,.capsule { background:var(--bg-surface); } }

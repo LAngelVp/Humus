@@ -1,0 +1,59 @@
+<a href="#main" class="skip-link">Saltar al contenido</a>
+<div class="reading-progress" aria-hidden="true" [style.transform]="'scaleX(' + scroll.progress() + ')' "></div>
+<header class="capsule">
+  <a class="brand" href="#main" aria-label="Crimson Vault, inicio"><img src="vault.svg" alt="" width="30" height="30"><span>Crimson <strong>Vault</strong></span></a>
+  <nav class="desktop-nav" aria-label="Secciones">@for (id of store.visible(); track id) {
+    <a [href]="'#' + id" [attr.aria-current]="active() === id ? 'location' : null" (click)="go(id,$event)">{{ info[id].nav }}</a>
+  }</nav>
+  <details #menu class="mobile-nav" (keydown.escape)="closeMenu(menu)"><summary title="Menú de secciones" aria-label="Menú de secciones"><cv-icon name="menu" /></summary>
+    <nav aria-label="Secciones móviles">@for (id of store.visible(); track id) {
+      <a [href]="'#' + id" [attr.aria-current]="active() === id ? 'location' : null" (click)="go(id,$event,menu)"><cv-icon [name]="id" />{{info[id].nav}}</a>
+    } @empty { <span>Sin secciones visibles</span> }</nav>
+  </details>
+  <div class="nav-tools">
+    <span class="session-dot" role="img" title="Sesión en memoria, sin sincronización" aria-label="Sesión en memoria, sin sincronización"></span>
+    <button class="icon-btn future" disabled aria-label="Búsqueda, disponible en fase 5" title="Búsqueda · Fase 5"><cv-icon name="search" /></button>
+    <button class="icon-btn future" disabled aria-label="Pomodoro, disponible en fase 5" title="Pomodoro · Fase 5"><cv-icon name="timer" /></button>
+    <button class="capture future" disabled aria-label="Capturar, disponible en fase 5" title="Capturar · Fase 5"><cv-icon name="plus" [size]="15" /><span>Capturar</span></button>
+    <button id="settings-button" class="icon-btn" type="button" title="Configuración" aria-label="Configuración" (click)="settings($event)"><cv-icon name="settings" /></button>
+  </div>
+</header>
+<main id="main" tabindex="-1" class="canvas-wrap">
+  <div class="workspace-meta"><span><i></i> ESTUDIO <b>/</b> ESPACIO PERSONAL</span><time>{{date}}</time></div>
+  <div class="module-grid">
+    @for (id of store.visible(); track id; let order = $index) {
+      @if (id === 'hero') {
+        <section id="hero" class="hero-section destination" tabindex="-1" aria-labelledby="hero-title">
+          <div class="hero-band">
+            <div class="hero-art" aria-hidden="true" [style.--drift]="(scroll.effectiveMotion() === 'full' ? scroll.progress() * 8 : 0) + 'px'"><img src="prints/liquid-crimson.png" alt="" fetchpriority="high"><span class="plate">FIG. 01 <b>/</b> LIQUID CRYSTAL</span></div>
+            <div class="hero-copy"><span class="eyebrow hero-label"><i></i>CENTRO DE MANDO</span>
+              <h1 id="hero-title">Crimson Vault<span>.</span></h1><p>Mi espacio de creación</p>
+              <div class="hero-actions"><button class="primary" (click)="settings($event)"><cv-icon name="settings" [size]="17" />Personalizar espacio</button>
+                @if (modules()[0]; as first) { <a [href]="'#' + first" (click)="go(first,$event)">Ver módulos <cv-icon name="down" [size]="15" /></a> }</div>
+            </div>
+          </div>
+          <dl class="status-strip">
+            <div><cv-icon name="grid" /><dt>Secciones activas</dt><dd>{{store.visible().length.toString().padStart(2,'0')}} <small>/ 05</small></dd></div>
+            <div><cv-icon name="organize" /><dt>Perfil activo</dt><dd>{{store.preset()?.label ?? 'Personalizado'}}</dd></div>
+            <div><cv-icon name="theme" /><dt>Tema del espacio</dt><dd><i class="theme-chip"></i>{{theme.theme() === 'crimson' ? 'Carmesí' : 'Violeta'}}</dd></div>
+            <div><cv-icon name="motion" /><dt>Movimiento</dt><dd>{{motionLabel()}}</dd></div>
+          </dl>
+        </section>
+      } @else {
+        @if (modules()[0] === id) { <div class="directory-head"><div><div class="eyebrow directory-label"><i></i> DIRECTORIO</div><h2>Módulos del espacio <small>{{modules().length.toString().padStart(2,'0')}}</small></h2></div>
+          <button type="button" class="secondary" (click)="settings($event,id)"><cv-icon name="organize" [size]="16" />Organizar</button></div> }
+        <section cvReveal [id]="id" class="module-card destination" [attr.data-module]="id" tabindex="-1" [attr.aria-labelledby]="id + '-title'" [style.--stagger]="(order > 4 ? 4 : order) * 60 + 'ms'">
+          <div class="print"><img [src]="'prints/' + id + '.png'" alt=""><span class="print-code">CV : {{info[id].code}}</span></div>
+          <div class="card-body"><div class="card-meta"><cv-icon [name]="id" [size]="15" /> MÓDULO {{info[id].code}}</div>
+            <h3 [id]="id + '-title'">{{info[id].title}}</h3>
+            <div class="card-foot"><span>Fase {{id === 'vault' ? '03' : '04'}}</span><button type="button" class="card-settings" [attr.aria-label]="'Configurar ' + info[id].title" [title]="'Configurar ' + info[id].title" (click)="settings($event,id)"><cv-icon name="settings" [size]="16" /></button></div>
+          </div>
+        </section>
+      }
+    } @empty {
+      <section class="empty-state"><cv-icon name="grid" [size]="32" /><h1>Tu espacio está vacío</h1><p>No hay secciones visibles.</p><button class="primary" (click)="settings($event)">Configurar espacio</button></section>
+    }
+  </div>
+  <footer><span><img src="vault.svg" width="20" height="20" alt=""> Crimson Vault</span><small>ESPACIO PERSONAL <b>/</b> V.01</small></footer>
+</main>
+<cv-settings />
