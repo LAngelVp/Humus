@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import MarkdownIt, { type Env } from 'markdown-it';
 import DOMPurify from 'dompurify';
+import {imageHref,imageKey,imagePattern} from '../models/vault-image';
 import { Id, MarkdownPath, Note, pathKey, validPath, VaultSnapshot } from '../models/vault';
 
 export interface WikiRef {
@@ -177,7 +178,7 @@ export class MarkdownParserService {
     };
     const image = this.md.renderer.rules['image']!;
     this.md.renderer.rules['image'] = (tokens, index, options, env, renderer) =>
-      env?.['inspect']
+      imageKey(String(tokens[index].attrGet('src')??'')) ? `<span class="vault-image" title="${imageKey(String(tokens[index].attrGet('src')))}">${this.md.utils.escapeHtml(tokens[index].content||'Imagen')}</span>` : env?.['inspect']
         ? `<span class="md-asset">${this.md.utils.escapeHtml(tokens[index].content || String(tokens[index].attrGet('src')))}</span>`
         : image(tokens, index, options, env, renderer);
     this.md.renderer.rules['table_open'] = () => '<div class="md-table-scroll"><table>\n';
@@ -322,6 +323,11 @@ export class MarkdownParserService {
   isTableRow(source: string, line: number): boolean {
     return this.md.parse(source, {}).some((token) => token.type === 'tr_open' && token.map?.[0] === line);
   }
+  moveImages(source:string,oldPath:string,newPath:string){if(!source.includes('assets/')||oldPath.split('/').length===newPath.split('/').length)return source;
+    let marker='cvimgpos';while(source.includes(marker))marker+='_';const slots:{at:number;raw:string}[]=[];
+    const marked=source.replace(new RegExp(imagePattern,'g'),(raw,at:number)=>{const index=slots.push({at,raw})-1;return raw.replace('assets/',`assets/${marker}${index}-`);});
+    const markedPrefix=new RegExp(`^((?:\\.\\.?/)*assets/)${marker}(\\d+)-`);const used=new Set<number>();for(const block of this.md.parse(marked,{}))for(const token of block.children??[]){if(token.type!=='image')continue;const src=String(token.attrGet('src')??''),hit=markedPrefix.exec(src);if(hit&&src.replace(markedPrefix,'$1')===slots[+hit[2]]?.raw)used.add(+hit[2]);}
+    let result=source;for(const index of [...used].sort((a,b)=>b-a)){const {at,raw}=slots[index];result=result.slice(0,at)+imageHref(imageKey(raw)!,newPath)+result.slice(at+raw.length);}return result;}
   blockRanges(source: string): MarkdownBlockRange[] {
     const env: Env = { inspect: true },
       tokens = this.md.parse(source, env);

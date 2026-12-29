@@ -10,6 +10,7 @@ import {
   GitHubSyncConfig,
 } from '../models/github-sync';
 import { catalogPath, validPath } from '../models/vault';
+import {checkImage,equalImage,imageKey,imageType,maxImageBytes} from '../models/vault-image';
 import { FolderScan, VaultFolder } from './vault-io';
 
 export type GitHubFetch = (url: string, options: RequestInit) => Promise<Response>;
@@ -18,9 +19,9 @@ export const GITHUB_FETCH = new InjectionToken<GitHubFetch>('GitHub REST transpo
   factory: () => (url, options) => fetch(url, options),
 });
 
-export function encodeUtf8Base64(source: string): string {
-  const bytes = new TextEncoder().encode(source),
-    chunks: string[] = [];
+export function encodeUtf8Base64(source: string): string {return encodeBytes(new TextEncoder().encode(source));}
+function encodeBytes(bytes:Uint8Array):string {
+  const chunks: string[] = [];
   for (let offset = 0; offset < bytes.length; offset += 16384) {
     chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + 16384)));
   }
@@ -327,4 +328,12 @@ export class GitHubVaultProvider implements VaultFolder {
     }
   }
   async roots(): Promise<void> {}
+  private fullPath(path:string){const full=[this.settings.basePath,path].filter(Boolean).join('/');if(this.containsCredential(full))throw new GitHubFault('github-secret');return full;}
+  private async contents(path:string,ref:string,limit:number){const full=this.fullPath(path),result=await this.json(await this.request(`/contents/${encodePath(full)}?${new URLSearchParams({ref})}`),z.object({type:z.literal('file'),path:z.literal(full),size:z.int().min(0).max(limit),sha:gitSha,encoding:z.enum(['base64','none']),content:z.string()}));
+    if(result.encoding==='base64')return result.content;const blob=await this.json(await this.request(`/git/blobs/${result.sha}`),blobSchema);if(blob.sha!==result.sha)throw new GitHubFault('github-data');return blob.content;}
+  async history(path:string,page=1){if(!validPath(path)||!Number.isSafeInteger(page)||page<1||!this.settings.branch)throw new GitHubFault('github-path');const query=new URLSearchParams({sha:this.settings.branch,path:this.fullPath(path),per_page:'20',page:String(page)});return this.json(await this.request('/commits?'+query),z.array(z.object({sha:gitSha,commit:z.object({message:z.string(),author:z.object({date:z.iso.datetime({offset:true})}).nullable()})})).max(20));}
+  async historicalFile(path:string,commit:string){if(!validPath(path)||!gitSha.safeParse(commit).success)throw new GitHubFault('github-path');return decodeUtf8Base64(await this.contents(path,commit,2*1024*1024));}
+  async readImage(path:string){if(imageKey(path)!==path||!this.settings.branch)throw new GitHubFault('github-path');try{const content=await this.contents(path,this.settings.branch,maxImageBytes);const bytes=Uint8Array.from(atob(content.replace(/\s/g,'')),char=>char.charCodeAt(0)),blob=new Blob([bytes],{type:imageType(path)});await checkImage(blob,blob.type);return blob;}catch(error){if(error instanceof GitHubFault&&error.code==='github-404')return null;throw error;}}
+  async createImage(path:string,blob:Blob){if(imageKey(path)!==path||!this.settings.branch)throw new GitHubFault('github-path');await checkImage(blob,imageType(path));const full=this.fullPath(path);try{const response=await this.request('/contents/'+encodePath(full),'PUT',{message:'Humus Inspiration: image '+path,...(this.unborn?{}:{branch:this.settings.branch}),content:encodeBytes(new Uint8Array(await blob.arrayBuffer()))});await this.json(response,resultSchema);this.cache=undefined;this.unborn=false;}
+    catch(error){if(!(error instanceof GitHubFault)||!['github-409','github-policy'].includes(error.code))throw error;const current=await this.readImage(path);if(!current||!await equalImage(current,blob))throw error;}}
 }

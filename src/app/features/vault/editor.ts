@@ -13,6 +13,8 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Id, Note, now } from '../../core/models/vault';
+import {imageHref} from '../../core/models/vault-image';
+import {NoteHistory} from './note-history';
 import {
   Backlink,
   duration,
@@ -43,7 +45,7 @@ import { MarkdownTools } from './markdown-tools';
 import { VisualEditor, type VisualEdit } from './visual-editor';
 
 @Component({
-  imports: [PageHead, RouterLink, Reader, MarkdownTools, MarkdownPreview, IconComponent, VisualEditor],
+  imports: [PageHead, RouterLink, Reader, MarkdownTools, MarkdownPreview, IconComponent, VisualEditor,NoteHistory],
   providers: [DiagramRenderer],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './editor.html',
@@ -66,6 +68,10 @@ export class Editor {
   protected readonly choices = signal<readonly Id<'note'>[]>([]);
   protected readonly mode = computed(() => this.sync.snapshot().config.editorView);
   protected readonly visual = signal(false);
+  protected readonly history=signal<{note:Note;revision:number}|null>(null);
+  protected async openHistory(){if(!await this.flush())return;const note=this.note();if(note)this.history.set({note,revision:this.sync.state().revision});}
+  protected transfer(event:ClipboardEvent|DragEvent){const files='clipboardData' in event?event.clipboardData?.files:event.dataTransfer?.files;if(files?.length){event.preventDefault();void this.insertImage(files[0]);}}
+  protected async insertImage(file:File|undefined){const area=this.content()?.nativeElement,note=this.note();if(!area||!note||!file)return;const saved={id:note.id,path:note.path,source:this.body(),range:{start:area.selectionStart,end:area.selectionEnd}};try{const img=await this.sync.stageImage(file);if(!area.isConnected)return;const markdown=`![${img.label}](${imageHref(img.path,note.path)})`;this.insertion=saved;this.applyBlock({markdown,block:false,focus:{start:markdown.length,end:markdown.length}});}catch(error){this.blockNotice.set(error instanceof Error?error.message:'No se pudo guardar la imagen.');}}
   protected readonly views = [
     ['editor', 'Editor'],
     ['split', 'Dividido'],

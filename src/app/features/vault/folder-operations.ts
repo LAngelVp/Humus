@@ -208,7 +208,7 @@ function applyPaths(
       return explicit;
     });
   const notes = projected.map((note) => {
-    const markdown = rewrite(note.markdown, before.get(note.id)!.path, note.path);
+    const oldPath=before.get(note.id)!.path,markdown = parser.moveImages(rewrite(note.markdown, oldPath, note.path),oldPath,note.path);
     return markdown === note.markdown ? note : { ...note, markdown, updatedAt: time };
   });
   const pipeline = vault.pipeline.map((piece) => {

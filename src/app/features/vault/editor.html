@@ -43,6 +43,8 @@
       <button class="secondary" (click)="reader().open('zen', $event)">Zen</button
       ><button class="secondary" (click)="reader().open('prompter', $event)">Teleprompter</button
       ><a class="secondary" routerLink="/grafo">Grafo</a>
+      @if(mode()!=='preview'){<button type="button" class="icon-btn" title="Insertar imagen" aria-label="Insertar imagen" (click)="imageFile.click()"><cv-icon name="inspiration"/></button><input hidden #imageFile type="file" accept="image/png,image/jpeg,image/webp" (change)="insertImage(imageFile.files?.[0]);imageFile.value=''"/>}
+      @if(sync.state().backend==='github'){<button type="button" class="secondary" (click)="openHistory()">Historial</button>}
     </div>
     @if (mode() !== 'preview') {
       <cv-markdown-tools
@@ -62,6 +64,7 @@
           [value]="body()"
           (input)="inputBody(content.value)"
           (keydown)="shortcut($event)"
+          (paste)="transfer($event)" (dragover)="$event.dataTransfer?.types?.includes('Files') && $event.preventDefault()" (drop)="transfer($event)"
         ></textarea>
       }
       @if (mode() !== 'editor') {
@@ -71,6 +74,7 @@
               class="preview"
               [source]="body()"
               [owner]="current.id"
+              [path]="current.path"
               (changed)="visualEdit($event)"
             />
           } @loading {
@@ -126,6 +130,7 @@
       }
     </ul>
     <cv-reader [source]="body()" (changed)="inputBody($event)" />
+    @if(history();as session){<cv-note-history [base]="session.note" [revision]="session.revision" (closed)="history.set(null)"/>}
   } @else {
     <h1>Nota no disponible</h1>
     <a class="secondary" routerLink="/">Volver al dashboard</a>

@@ -2,6 +2,7 @@ import {
   afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
+  computed,
   ElementRef,
   inject,
   input,
@@ -10,6 +11,7 @@ import {
 } from '@angular/core';
 import { ThemeService } from '../../core/services/theme.service';
 import { DiagramRenderer } from './diagram-renderer';
+import {VaultSyncService} from '../../core/services/vault-sync.service';
 
 @Component({
   selector: 'article[cvMarkdownPreview]',
@@ -22,10 +24,12 @@ import { DiagramRenderer } from './diagram-renderer';
 export class MarkdownPreview {
   readonly html = input.required<string>({ alias: 'cvMarkdownPreview' });
   private readonly renderer = inject(DiagramRenderer);
+  private readonly sync=inject(VaultSyncService);private readonly vault=computed(()=>this.sync.snapshot().vaultId);
   private readonly theme = inject(ThemeService);
   private readonly markup = viewChild.required<ElementRef<HTMLElement>>('markup');
 
   constructor() {
+    afterRenderEffect(onCleanup=>{this.html();this.vault();let active=true;const urls:string[]=[];const images:HTMLImageElement[]=[];const placeholders=this.markup().nativeElement.querySelectorAll<HTMLElement>('.vault-image[title]');for(const element of placeholders){const label=element.textContent||'Imagen';void this.sync.imageBlob(element.title).then(blob=>{if(!active||!blob)return;const image=element.ownerDocument.createElement('img'),url=URL.createObjectURL(blob);urls.push(url);images.push(image);image.alt=label;image.className='vault-raster';image.src=url;element.after(image);element.hidden=true;}).catch(()=>{});}onCleanup(()=>{active=false;for(const image of images)image.remove();for(const element of placeholders)element.hidden=false;for(const url of urls)URL.revokeObjectURL(url);});});
     afterRenderEffect((onCleanup) => {
       this.html();
       const theme = this.theme.theme();

@@ -1,4 +1,5 @@
 <div class="visual-toolbar" role="group" aria-label="Formato visual">
+  <button type="button" class="icon-btn" aria-label="Insertar imagen visual" title="Insertar imagen" (click)="imageFile.click()"><cv-icon name="inspiration" [size]="17"/></button><input hidden #imageFile type="file" accept="image/png,image/jpeg,image/webp" (change)="insertImage(imageFile.files?.[0]);imageFile.value=''"/>
   <select #style aria-label="Estilo del párrafo" (change)="heading(style.value)">
     @for (size of levels; track size) {
       <option [value]="size" [selected]="level() === size">{{ size ? 'Título ' + size : 'Párrafo' }}</option>
@@ -30,6 +31,7 @@
   </button>
 </div>
 <div #surface class="visual-surface" data-native-scroll></div>
+@if(imageError()){<p role="alert">{{imageError()}}</p>}
 <dialog
   #blockDialog
   class="visual-block-dialog"

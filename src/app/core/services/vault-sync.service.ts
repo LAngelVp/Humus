@@ -1,6 +1,8 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { z } from 'zod';
 import { fromFiles, IdentityConflict, writeNote } from '../adapters/markdown-file';
+import {ImageCache} from '../adapters/image-cache';
+import {checkImage,imageKey,imageName,imageType} from '../models/vault-image';
 import { FolderScan, LOCAL_KEY, VAULT_IO, VaultFolder } from '../adapters/vault-io';
 import { GITHUB_FETCH, GitHubVaultProvider } from '../adapters/github-vault-provider';
 import { GITHUB_KEY, GitHubConnectionStore } from '../adapters/github-connection-store';
@@ -46,6 +48,14 @@ const fileValue = (vault:VaultSnapshot,path:string) => {
 @Injectable({providedIn:'root'})
 export class VaultSyncService {
   private readonly io = inject(VAULT_IO);
+  private readonly images=inject(ImageCache);
+  private readonly delivered=new WeakMap<VaultFolder,Set<string>>();
+  async stageImage(file:File){const vault=this.snapshot().vaultId,entry=imageName(file.name,file.type,crypto.randomUUID());await checkImage(file,file.type);const bitmap=await createImageBitmap(file);try{if(bitmap.width*bitmap.height>32_000_000)throw Error('La imagen supera 32 megapíxeles.');}finally{bitmap.close();}await this.images.put({vault,path:entry.path,blob:file});if(this.snapshot().vaultId!==vault)throw Error('La bóveda cambió.');return entry;}
+  async imageBlob(path:string){if(imageKey(path)!==path)return null;const vault=this.snapshot().vaultId,folder=this.folder,cached=await this.images.get(vault,path);if(this.snapshot().vaultId!==vault)return null;if(cached)return cached.blob;await this.assertCloudTarget();const blob=await folder?.readImage?.(path);if(!blob||!folder||this.snapshot().vaultId!==vault||this.folder!==folder)return null;await checkImage(blob,imageType(path));const raster=blob.slice(0,blob.size,imageType(path));await this.images.put({vault,path,blob:raster});const sent=this.delivered.get(folder)??new Set<string>();sent.add(path);this.delivered.set(folder,sent);return raster;}
+  private async sendImages(folder:VaultFolder,vault:VaultSnapshot){if(!folder.createImage||!vault.notes.some(note=>note.markdown.includes('assets/')))return;
+    if(typeof indexedDB==='undefined')return;const sent=this.delivered.get(folder)??new Set<string>();this.delivered.set(folder,sent);for(const [,path] of await this.images.keys(vault.vaultId)){if(sent.has(path)||!vault.notes.some(note=>note.markdown.includes(path)))continue;const entry=await this.images.get(vault.vaultId,path);if(!entry)continue;this.assertCurrent();await this.assertCloudTarget();await folder.createImage(path,entry.blob);sent.add(path);}}
+  async versions(path:string,page:number){await this.assertCloudTarget();if(!this.cloud)throw Error('Conecta GitHub para consultar versiones.');return this.cloud.history(path,page);}
+  async versionFile(path:string,sha:string){await this.assertCloudTarget();if(!this.cloud)throw Error('GitHub no está conectado.');return this.cloud.historicalFile(path,sha);}
   private readonly githubFetch = inject(GITHUB_FETCH);
   private readonly credentials = inject(GitHubConnectionStore);
   private readonly data = signal<VaultSnapshot>(emptyVault());
@@ -297,6 +307,7 @@ export class VaultSyncService {
     this.patch({revision:rev,phase:'saving',conflicts:[],issue:null});
     let localIssue:SyncIssue|null=null;const checkpoint=()=>{try{this.assertCurrent();this.persist();}catch(error){if(this.journal.movedFrom||codeOf(error)==='stale-revision')throw error;localIssue=fail(codeOf(error)).error;}};
     checkpoint();
+    await this.sendImages(folder,next);
     const priority=(path:string)=>path===catalogPath?3:!merged.has(path)?2:destinations.has(path)?0:1;
     for(const path of [...pending].sort((left,right)=>priority(left)-priority(right))){
       const desired=merged.get(path)??null,seen=files.get(path)??null;this.assertCurrent();

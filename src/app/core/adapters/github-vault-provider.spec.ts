@@ -7,6 +7,8 @@ import {
   GitHubVaultProvider,
 } from './github-vault-provider';
 import { GitHubConnectionStore, GITHUB_KEY } from './github-connection-store';
+import {imageHref,imageKey,imageName} from '../models/vault-image';
+import {versionDiff} from '../../features/vault/version-diff';
 
 const config: GitHubSyncConfig = {
   owner: 'studio',
@@ -24,12 +26,16 @@ describe('GitHub REST y almacenamiento aislado', () => {
     localStorage.removeItem(GITHUB_KEY);
     sessionStorage.removeItem(GITHUB_KEY);
   });
+  it('sanea nombres, mantiene rutas relativas y rechaza tipos activos',()=>{const id=crypto.randomUUID(),file=imageName('../../Cámara (1).PNG','image/png',id);expect(file.path).toBe(`assets/camara-1-${id}.png`);expect(imageKey(imageHref(file.path,'Guiones/2027/A.md'))).toBe(file.path);expect(imageKey('/'+file.path)).toBeNull();expect(()=>imageName('x','image/svg+xml',id)).toThrow();});
+  it('muestra el cambio de líneas actual a histórica, sin interpretar etiquetas',()=>{expect(versionDiff('A\r\nB\r\n','A\n<script>\n')).toEqual([{kind:'same',text:'A'},{kind:'remove',text:'B'},{kind:'add',text:'<script>'}]);});
+  it('consulta commits por rama/ruta y usa un ref histórico solo para lectura',async()=>{const path='Ideas/Luz azul.md',full='vault/'+path,fetcher=vi.fn<GitHubFetch>().mockResolvedValueOnce(json([{sha:root,commit:{message:'Anterior',author:{date:'2026-01-01T00:00:00Z'}}}])).mockResolvedValueOnce(json({type:'file',path:full,size:3,sha:'b'.repeat(40),encoding:'base64',content:'VW5v'}));const provider=new GitHubVaultProvider({...config,basePath:'vault',branch:'master'},fetcher);expect((await provider.history(path))[0].sha).toBe(root);expect(await provider.historicalFile(path,root)).toBe('Uno');expect(Object.fromEntries(new URL(fetcher.mock.calls[0][0]).searchParams)).toEqual({sha:'master',path:full,page:'1',per_page:'20'});expect(new URL(fetcher.mock.calls[1][0]).searchParams.get('ref')).toBe(root);});
   it('conserva UTF-8, BOM, símbolos astrales, texto largo y Base64 con saltos', () => {
     const text = '\ufeffGuion: cañón, pingüino, ¿sí? 🎙️\n'.repeat(4096);
     expect(decodeUtf8Base64(encodeUtf8Base64(text).replace(/.{76}/g, '$&\n'))).toBe(text);
     expect(encodeUtf8Base64('ñ')).toBe('w7E=');
     expect(() => decodeUtf8Base64('/w==')).toThrow('github-data');
   });
+  it('un PNG ocupado con bytes diferentes nunca autoriza PUT con SHA ni DELETE',async()=>{const path=imageName('Plano','image/png',crypto.randomUUID()).path;const bytes=Uint8Array.of(137,80,78,71,13,10,26,10,0,255);const content=btoa(String.fromCharCode(...bytes,1));const fetcher=vi.fn<GitHubFetch>().mockResolvedValueOnce(json({},422)).mockResolvedValueOnce(json({type:'file',path,size:11,encoding:'base64',sha:root,content}));const provider=new GitHubVaultProvider({...config,branch:'master'},fetcher);await expect(provider.createImage(path,new Blob([bytes],{type:'image/png'}))).rejects.toThrow('github-policy');expect(fetcher.mock.calls.map(([,init])=>init.method)).toEqual(['PUT','GET']);expect(JSON.parse(String(fetcher.mock.calls[0][1].body))).not.toHaveProperty('sha');});
   it('verifica la rama predeterminada con una operación sin cambios y no envía el PAT en URL/cuerpo', async () => {
     const fetcher = vi
       .fn<GitHubFetch>()

@@ -48,6 +48,8 @@ El asistente de diagramas ofrece **flujo, secuencia, mapa mental, arquitectura, 
 
 ## Enlaces, recursos y piezas
 
+**Imágenes e historial.** Pega o arrastra un PNG, JPEG o WebP (hasta 8 MiB) sobre el editor; en móvil también puedes usar **Insertar imagen**. Se guarda un archivo en `assets/` con un nombre único, y en la nota solo se inserta Markdown relativo. La copia del navegador usa IndexedDB por bóveda; la sincronización envía primero los bytes y después el Markdown. El respaldo JSON no contiene binarios: conserva también la carpeta `assets/`. Esto es distinto de **Adjunto**, que únicamente inserta un enlace. Con GitHub conectado, **Historial** permite comparar commits de la ruta actual y restaurar el archivo como una nueva edición; no cambia el historial de Git ni sigue renombres a rutas anteriores.
+
 - **Inspiración:** la papelera de cada tarjeta (Bento y Carrusel) y **Eliminar enlace** en su ficha realizan la misma operación. Se conservan las piezas editoriales; solo se quita su vínculo al enlace. Para renombrar o eliminar una **colección**, selecciónala en el filtro. Eliminarla no elimina sus enlaces.
 - **Recursos:** el lápiz abre el recurso en el formulario de edición; puedes cambiar nombre, texto y categoría sin duplicarlo. La papelera pide confirmación y elimina únicamente ese recurso.
 - **Pipeline y Calendario:** abre **Detalle de pieza** → **Eliminar pieza**. La pieza y sus tareas desaparecen de ambas vistas y se reajusta el orden de su columna. La nota y la liga vinculadas permanecen.

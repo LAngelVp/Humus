@@ -1,5 +1,6 @@
 import { InjectionToken } from '@angular/core';
 import { catalogPath, validPath } from '../models/vault';
+import {checkImage,equalImage,imageKey,imageType} from '../models/vault-image';
 
 export interface FolderScan { files: Map<string,string>; empty: boolean; versions?: ReadonlyMap<string,string>; }
 export interface VaultFolder {
@@ -7,6 +8,8 @@ export interface VaultFolder {
   read(path: string): Promise<string | null>;
   write(path: string, value: string | null, expectedVersion?: string | null): Promise<void | string>;
   roots(): Promise<void>;
+  readImage?(path:string):Promise<Blob|null>;
+  createImage?(path:string,blob:Blob):Promise<void>;
 }
 type Directory = FileSystemDirectoryHandle & { values(): AsyncIterable<FileSystemHandle> };
 type PickerWindow = Window & { showDirectoryPicker?(options: { mode: 'readwrite' }): Promise<Directory> };
@@ -44,6 +47,8 @@ export class BrowserFolder implements VaultFolder {
     try { await writer.write(value); await writer.close(); } catch (error) { await writer.abort().catch(() => undefined); throw error; }
   }
   async roots(): Promise<void> { for (const name of ['Guiones','Ideas','Estrategia','Inbox']) await this.root.getDirectoryHandle(name,{create:true}); }
+  async readImage(path:string){if(imageKey(path)!==path)throw Error('invalid-data');try{const assets=await this.root.getDirectoryHandle('assets');return await (await assets.getFileHandle(path.slice(7))).getFile();}catch(error){if(error instanceof DOMException&&error.name==='NotFoundError')return null;throw error;}}
+  async createImage(path:string,blob:Blob){if(imageKey(path)!==path)throw Error('invalid-data');await checkImage(blob,imageType(path));const existing=await this.readImage(path);if(existing){if(await equalImage(existing,blob))return;throw Error('conflict');}const assets=await this.root.getDirectoryHandle('assets',{create:true}),handle=await assets.getFileHandle(path.slice(7),{create:true});const writer=await handle.createWritable();try{await writer.write(blob);await writer.close();}catch(error){await writer.abort().catch(()=>undefined);throw error;}}
 }
 export const LOCAL_KEY = 'crimson-vault:v1';
 export interface VaultIO { get(): string | null; put(value: string): void; pick?: () => Promise<VaultFolder>; }

@@ -15,6 +15,7 @@ describe('refactorización por identidad', () => {
   const film = newNote('Guiones/YouTube/2026/Luz.md', 'Luz'),
     other = newNote('Ideas/Luz.md', 'Luz');
   const tag = '[[Guiones/YouTube/2026/Luz|Ver luz]]';
+  it('mover imágenes solo reescribe los destinos de imagen reales y no sus ejemplos literales',()=>{const key=`assets/plano-${crypto.randomUUID()}.png`,src=`![Foto](../${key})\n\n\`![Literal](../${key})\`\n\n\`\`\`md\n![Foto](../${key})\n\`\`\``;expect(parser.moveImages(src,'Inbox/A.md','Guiones/Serie/A.md')).toBe(src.replace(`![Foto](../${key})`,`![Foto](../../${key})`));});
   it('elimina por UUID sin perder la carpeta, la pieza ni el texto de las notas supervivientes', () => {
     const ref = newNote('Inbox/Ref.md', 'Referencia', `${tag}\n\n\`${tag}\``);
     const piece = newPiece('Rodaje', 'script', 0, film.id);
